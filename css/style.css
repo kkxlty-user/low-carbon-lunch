@@ -353,6 +353,50 @@ h2 { font-size: 23px; }
   background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; z-index: 300; font-size: 16px; max-width: 90vw; text-align: center;
 }
 
+/* 組別編號 */
+.group-badge {
+  align-self: center; font-weight: 700; background: var(--good); color: #fff;
+  border-radius: 999px; padding: 8px 16px; box-shadow: 0 3px 0 #356632;
+}
+.class-code { margin: 4px 0 0; font-size: 18px; }
+.class-code b { font-size: 24px; letter-spacing: .12em; }
+.group-big { font-size: 22px; }
+.group-big b { font-size: 34px; color: var(--good); }
+
+/* 老師後台 */
+.teacher { max-width: 1100px; margin: 0 auto; padding: 16px 0 60px; }
+.teacher .panel { max-width: none; text-align: left; margin-bottom: 18px; }
+.teacher-login { max-width: 420px !important; margin: 8vh auto 0; text-align: center !important; }
+.teacher-login input, .t-field {
+  display: block; width: 100%; font: inherit; font-size: 19px; padding: 12px 14px; margin: 10px 0;
+  border: 2px solid var(--line); border-radius: 14px; background: #fff;
+}
+.t-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.t-grid { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 18px; align-items: start; }
+.t-qr { text-align: center; }
+.t-qr .qr { background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 10px; }
+.t-qr .qr svg { display: block; width: 100%; height: auto; }
+.t-code { font-size: 20px; margin: 10px 0 4px; }
+.t-code b { font-size: 34px; letter-spacing: .14em; }
+.t-url { font-size: 13px; word-break: break-all; color: var(--muted); }
+.t-count { font-size: 20px; margin: 0 0 10px; }
+.t-count b { font-size: 30px; color: var(--good); }
+.t-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
+.t-table th, .t-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.t-table th { background: #f6ecd0; font-size: 15px; }
+.t-table td.no { font-weight: 700; white-space: nowrap; }
+.t-table tr.new td { animation: flash 2s ease-out; }
+@keyframes flash { from { background: #d8f0c8; } to { background: transparent; } }
+.t-status { font-size: 13px; color: var(--muted); }
+.t-status.err { color: var(--bad); }
+.qr-full {
+  position: fixed; inset: 0; z-index: 400; background: #fff; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; cursor: pointer; padding: 20px;
+}
+.qr-full .qr svg { width: min(78vh, 90vw); height: auto; display: block; }
+.qr-full .t-code b { font-size: 56px; }
+@media (max-width: 820px) { .t-grid { grid-template-columns: 1fr; } }
+
 /* 窄螢幕：菜框與餐盤改 2 欄 */
 @media (max-width: 820px) {
   .dishes, .tray-plate { grid-template-columns: repeat(2, 1fr); }

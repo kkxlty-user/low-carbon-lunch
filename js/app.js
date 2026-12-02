@@ -24,6 +24,9 @@
   let S = load() || newState();
   S.reviews = S.reviews || [];
   S.received = S.received || [];
+  // 掃 QR code 進來：網址帶有課堂代碼 ?c=1234；換了新的一堂課就從頭開始
+  const urlCode = (new URLSearchParams(location.search).get('c') || '').trim();
+  if (urlCode && urlCode !== S.classCode) { S = newState(); S.classCode = urlCode; }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { toast('儲存空間不足，請換小一點的圖片'); }
@@ -35,6 +38,9 @@
     const views = { login: renderLogin, intro: renderIntro, design: renderDesign, result: renderResult, plate: renderPlate, done: renderDone, review: renderReview };
     topNav.hidden = S.phase === 'login' || S.phase === 'intro';
     topNav.querySelector('#navRules').hidden = S.phase !== 'review';
+    const badge = topNav.querySelector('#groupBadge');
+    badge.hidden = !S.groupNo;
+    badge.textContent = S.groupNo ? `第 ${S.groupNo} 組` : '';
     (views[S.phase] || renderLogin)();
     if (S.phase === 'design' && S.tipPending) showStartTip();
   }
@@ -43,7 +49,8 @@
   const topNav = document.createElement('nav');
   topNav.className = 'topnav';
   topNav.hidden = true;
-  topNav.innerHTML = `<button class="btn" id="navMission">📋 任務說明</button>
+  topNav.innerHTML = `<span class="group-badge" id="groupBadge" hidden></span>
+    <button class="btn" id="navMission">📋 任務說明</button>
     <button class="btn" id="navSteps">🧭 操作步驟</button>
     <button class="btn" id="navRules" hidden>📝 評分守則</button>`;
   document.body.insertBefore(topNav, app);
@@ -131,9 +138,14 @@
 
   /* ---------- 登入 ---------- */
   function renderLogin() {
+    const online = API.enabled();
+    const codeRow = !online ? ''
+      : S.classCode ? `<p class="class-code">課堂代碼：<b>${esc(S.classCode)}</b></p>`
+      : `<input class="name-in" id="codeIn" inputmode="numeric" maxlength="4" placeholder="課堂代碼（4 位數字，看老師的螢幕）">`;
     app.innerHTML = `<div class="screen center">
       <div class="panel login">
         <h1>永續午餐營養師</h1>
+        ${codeRow}
         <p class="muted">請輸入組員名稱（1～3 人）</p>
         ${[0, 1, 2].map(i => `<input class="name-in" data-i="${i}" maxlength="10" placeholder="組員 ${i + 1}${i ? '（可不填）' : ''}" value="${esc(S.names[i])}">`).join('')}
         <button class="btn primary big" id="enter">進入</button>
@@ -141,12 +153,29 @@
     </div>`;
     // 學生輸入名字時，先在背景下載情境前兩張圖
     STORY.slice(0, 2).forEach(p => { new Image().src = p.img; });
-    app.querySelector('#enter').onclick = () => {
-      const names = [...app.querySelectorAll('.name-in')].map(i => i.value.trim());
+    const enter = app.querySelector('#enter');
+    enter.onclick = async () => {
+      const names = [...app.querySelectorAll('.name-in[data-i]')].map(i => i.value.trim());
       if (!names.some(Boolean)) return toast('至少輸入一位組員名稱');
       if (!checkWords(names.filter(Boolean).map(n => ['組員名稱', n]))) return;
-      S.names = names;
-      go('intro');
+      if (!online) { S.names = names; go('intro'); return; }
+
+      const codeIn = app.querySelector('#codeIn');
+      const code = codeIn ? codeIn.value.trim() : S.classCode;
+      if (!/^\d{4}$/.test(code)) return toast('請輸入 4 位數字的課堂代碼');
+      enter.disabled = true; enter.textContent = '連線中…';
+      try {
+        const r = await API.call('join', { classCode: code, names, deviceId: API.deviceId() });
+        S.classCode = code; S.names = names; S.groupNo = r.groupNo; save();
+        modal(`<div class="story-done">
+            <h2>歡迎加入！</h2>
+            <p class="group-big">你們是 <b>第 ${esc(r.groupNo)} 組</b></p>
+            <div class="row-btns"><button class="btn primary big" data-close>開始</button></div>
+          </div>`, (m, close) => { m.querySelector('[data-close]').onclick = () => { close(); go('intro'); }; });
+      } catch (e) {
+        toast(e.message);
+        enter.disabled = false; enter.textContent = '進入';
+      }
     };
   }
 
@@ -811,7 +840,7 @@
       <img class="scene-img done-img" src="${SCENE_IMG.happy}" alt="動物們溫暖的家">
       <div class="bubble">${esc(ENDING_LINE)}</div>
       <h2>🎉 任務完成！</h2>
-      <p class="muted">組員：${esc(S.names.filter(Boolean).join('、'))}</p>
+      <p class="muted">${S.groupNo ? `第 ${esc(S.groupNo)} 組・` : ''}組員：${esc(S.names.filter(Boolean).join('、'))}</p>
       ${reviewed ? `<div class="received">
           <h3>💌 別組給我們的建議</h3>
           ${received.length ? received.map(r => `<div class="received-item">${r.like ? '<span class="heart on">♥</span> 這組喜歡我們的菜單！<br>' : ''}${esc(r.text).replace(/\n/g, '<br>')}</div>`).join('') : '<p class="muted">還沒有收到建議。</p>'}
@@ -839,7 +868,10 @@
       (m, close) => {
         m.querySelector('#yes').onclick = () => {
           try { localStorage.removeItem(KEY); } catch (e) { /* 忽略 */ }
-          S = newState(); close();
+          // 保留課堂代碼；同一台平板重新進入會拿回原本的組別
+          const code = S.classCode;
+          S = newState(); if (code) S.classCode = code;
+          save(); close();
           const c = document.querySelector('.coach');
           if (c) { c.remove(); topNav.classList.remove('lit'); }
           render();
