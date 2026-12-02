@@ -11,7 +11,7 @@ const DATA_SOURCE = '資料來源：Poore and Nemecek (2018)，由 Our World in 
 
 const CONFIG = {
   testMode: true,        // 測試模式：菜單沒填完、反思沒寫也能按「跳過」繼續。正式上課前改成 false
-  backendUrl: '',        // Google 試算表後台的網址（部署 Apps Script 後拿到的 https://script.google.com/macros/s/…/exec）；空白＝單機版
+  backendUrl: 'https://script.google.com/macros/s/AKfycbxRnKHN1aN_R1VtHrJ75vH9-afKnGg41wIefZxKjzBe1JW2Xiw0qViFeuhyz8zV9hGVbA/exec',        // Google 試算表後台的網址（部署 Apps Script 後拿到的 https://script.google.com/macros/s/…/exec）；空白＝單機版
   // 午餐總重量 600 g：參考教育部《學校午餐食物內容及營養基準》（109.12.28 修訂）及國健署《每日飲食指南手冊》食物代換表，
   // 以白飯 250 g、豬肉 35 g、傳統豆腐 80 g、蔬菜 200 g、烹調油 12.5 g 為參考組合（約 577.5 g，不含水果及飲品），
   // 考量操作便利與比較需求統一設為 600 g。此為參考官方資料制定的教學遊戲參數，並非官方規定的午餐重量。
