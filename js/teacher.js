@@ -105,10 +105,16 @@
             <button class="btn" id="copy">複製網址</button>
           </div>
         </div>
-        <div class="panel">
-          <p class="t-count">已經進來 <b id="count">0</b> 組</p>
-          <div id="list"><p class="muted">載入中…</p></div>
-          <p class="t-status" id="status"></p>
+        <div>
+          <div class="panel t-stage" id="stage"></div>
+          <div class="panel">
+            <div class="t-stats">
+              <div class="t-stat"><b id="groupCount">0</b><span>組</span></div>
+              <div class="t-stat"><b id="peopleCount">0</b><span>人</span></div>
+            </div>
+            <div id="list"><p class="muted">載入中…</p></div>
+            <p class="t-status" id="status"></p>
+          </div>
         </div>
       </div>`;
     bindCommon();
@@ -126,7 +132,111 @@
       catch (e) { toast('複製失敗，請手動選取網址'); }
     };
     seen = new Set();
+    stage = '';
+    renderStage();
     refresh();
+  }
+
+  /* ---------- 課堂流程：播放情境 → 讓學生開始設計 ---------- */
+  let stage = '';
+  function renderStage() {
+    const box = app.querySelector('#stage');
+    if (!box) return;
+    if (!stage) { box.innerHTML = '<p class="muted">載入中…</p>'; return; }
+    if (stage === 'intro') {
+      box.innerHTML = `<h2>📽️ 情境</h2>
+        <p>學生平板現在顯示「請看大螢幕」。人到齊後，播放情境給全班看。</p>
+        <div class="row-btns" style="justify-content:flex-start">
+          <button class="btn primary big" id="play">▶ 播放情境（投影）</button>
+          <button class="btn" id="startDesign">讓學生開始設計 ➜</button>
+        </div>`;
+      box.querySelector('#startDesign').onclick = e => startDesign(e.currentTarget);
+    } else {
+      box.innerHTML = `<h2>🍱 ${stage === 'review' ? '互評中' : '學生正在設計菜單'}</h2>
+        <p class="muted">之後才加入的組別會直接進入菜單設計。</p>
+        <div class="row-btns" style="justify-content:flex-start">
+          <button class="btn" id="play">▶ 再播一次情境</button>
+        </div>`;
+    }
+    box.querySelector('#play').onclick = playStory;
+  }
+
+  async function startDesign(btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const r = await API.call('setStage', { pw, classCode, stage: 'design' });
+      stage = r.stage;
+      renderStage();
+      toast('學生平板已進入菜單設計');
+      return true;
+    } catch (err) {
+      handleErr(err);
+      if (btn) btn.disabled = false;
+      return false;
+    }
+  }
+
+  // 全螢幕播放情境（方向鍵或空白鍵換頁，Esc 關閉）
+  function playStory() {
+    const wrap = document.createElement('div');
+    wrap.className = 'story';
+    wrap.style.zIndex = 500;
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      wrap.remove();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+    const lastBtnText = () => stage === 'intro' ? '讓學生開始設計 ➜' : '結束';
+    const finish = async btn => {
+      if (stage === 'intro') { if (!(await startDesign(btn))) return; }
+      close();
+    };
+    let onKey = () => {};
+
+    if (CONFIG.introVideo) {
+      wrap.innerHTML = `<div class="story-pic"><video src="${esc(CONFIG.introVideo)}" controls autoplay playsinline style="width:100%;height:100%;background:#000"></video>
+          <button class="story-skip" id="x">✕ 關閉</button></div>
+        <div class="story-bar"><p class="story-text"></p><button class="pill" id="next">${esc(lastBtnText())}</button></div>`;
+      wrap.querySelector('#next').onclick = e => finish(e.currentTarget);
+    } else {
+      let i = 0;
+      const last = STORY.length - 1;
+      wrap.innerHTML = `<div class="story-pic">
+          ${STORY.map((p, k) => `<img alt="" src="${esc(p.img)}"${k ? ' hidden' : ''}>`).join('')}
+          <button class="story-skip" id="x">✕ 關閉</button>
+        </div>
+        <div class="story-bar">
+          <button class="pill" id="prev">上一頁</button>
+          <p class="story-text" id="line"></p>
+          <button class="pill" id="next">下一頁</button>
+        </div>`;
+      const imgs = wrap.querySelectorAll('.story-pic img');
+      const line = wrap.querySelector('#line');
+      const prev = wrap.querySelector('#prev');
+      const next = wrap.querySelector('#next');
+      const show = () => {
+        const p = STORY[i];
+        imgs.forEach((im, k) => { im.hidden = k !== i; });
+        line.innerHTML = (p.speaker ? `<b>${esc(p.speaker)}：</b>` : '') + esc(p.text);
+        prev.style.visibility = i === 0 ? 'hidden' : 'visible';
+        next.textContent = i === last ? lastBtnText() : '下一頁';
+      };
+      const goPrev = () => { if (i > 0) { i--; show(); } };
+      const goNext = () => { if (i < last) { i++; show(); } else finish(next); };
+      prev.onclick = goPrev;
+      next.onclick = goNext;
+      onKey = e => {
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); if (i < last) goNext(); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
+      };
+      show();
+    }
+    const baseKey = onKey;
+    onKey = e => { if (e.key === 'Escape' && !document.fullscreenElement) close(); else baseKey(e); };
+    document.addEventListener('keydown', onKey);
+    wrap.querySelector('#x').onclick = close;
+    document.body.appendChild(wrap);
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   }
 
   function bindCommon() {
@@ -164,6 +274,7 @@
       const r = await API.call('listGroups', { pw, classCode: code });
       if (code !== classCode || !app.querySelector('#list')) return;
       renderGroups(r.groups);
+      if (r.stage && r.stage !== stage) { stage = r.stage; renderStage(); }
       status.className = 't-status';
       status.textContent = `每 5 秒自動更新・最後更新 ${timeOf(new Date().toISOString())}`;
     } catch (err) {
@@ -180,7 +291,9 @@
   function stopRefresh() { clearTimeout(timer); timer = null; }
 
   function renderGroups(groups) {
-    app.querySelector('#count').textContent = groups.length;
+    const people = groups.reduce((n, g) => n + String(g.names).split('、').filter(s => s.trim()).length, 0);
+    app.querySelector('#groupCount').textContent = groups.length;
+    app.querySelector('#peopleCount').textContent = people;
     const list = app.querySelector('#list');
     if (!groups.length) {
       list.innerHTML = '<p class="muted">還沒有組別進來。請學生用平板掃描左邊的 QR code。</p>';
@@ -188,10 +301,10 @@
     }
     const first = seen.size === 0;
     list.innerHTML = `<table class="t-table">
-      <thead><tr><th>組別</th><th>組員</th><th>進入時間</th></tr></thead>
+      <thead><tr><th>組別</th><th>組員</th></tr></thead>
       <tbody>${groups.map(g => {
         const isNew = !first && !seen.has(g.groupNo);
-        return `<tr class="${isNew ? 'new' : ''}"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td><td>${esc(timeOf(g.joinedAt))}</td></tr>`;
+        return `<tr class="${isNew ? 'new' : ''}"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td></tr>`;
       }).join('')}</tbody>
     </table>`;
     groups.forEach(g => seen.add(g.groupNo));

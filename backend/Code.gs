@@ -11,6 +11,8 @@ const CLASS_SHEET = '課堂';
 const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態'];
 const GROUP_SHEET = '組別';
 const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼'];
+// 課堂進行到哪個階段（試算表「狀態」欄顯示中文）
+const STAGES = { intro: '看情境', design: '設計菜單', review: '互評' };
 
 function doGet() {
   return json_({ ok: true, message: '永續午餐營養師後台運作中' });
@@ -33,6 +35,8 @@ function route_(p) {
     case 'teacherLogin': checkPw_(p); return { ok: true };
     case 'createClass': checkPw_(p); return withLock_(createClass_);
     case 'listGroups': checkPw_(p); return listGroups_(p.classCode);
+    case 'setStage': checkPw_(p); return withLock_(() => setStage_(p));
+    case 'classStatus': return { ok: true, stage: findClass_(p.classCode).stage };
     case 'join': return withLock_(() => join_(p));
     default: throw new Error('未知的動作');
   }
@@ -74,12 +78,34 @@ function classExists_(code) {
   return rows_(sheet_(CLASS_SHEET, CLASS_HEAD)).some(r => String(r[0]) === code);
 }
 
+// 找課堂所在的列與目前階段；找不到就丟出錯誤
+function findClass_(code) {
+  code = String(code || '').trim();
+  const sh = sheet_(CLASS_SHEET, CLASS_HEAD);
+  const all = rows_(sh);
+  for (let i = 0; i < all.length; i++) {
+    if (String(all[i][0]) !== code) continue;
+    const label = String(all[i][2]);
+    const stage = Object.keys(STAGES).find(k => STAGES[k] === label) || 'intro';
+    return { sh, row: i + 2, stage };
+  }
+  throw new Error('找不到這個課堂代碼');
+}
+
+function setStage_(p) {
+  const stage = String(p.stage || '');
+  if (!STAGES[stage]) throw new Error('未知的階段');
+  const c = findClass_(p.classCode);
+  c.sh.getRange(c.row, 3).setValue(STAGES[stage]);
+  return { ok: true, stage };
+}
+
 function createClass_() {
   const sh = sheet_(CLASS_SHEET, CLASS_HEAD);
   const used = new Set(rows_(sh).map(r => String(r[0])));
   let code;
   do { code = String(Math.floor(1000 + Math.random() * 9000)); } while (used.has(code));
-  sh.appendRow([code, new Date(), '進行中']);
+  sh.appendRow([code, new Date(), STAGES.intro]);
   return { ok: true, classCode: code };
 }
 
@@ -111,7 +137,7 @@ function join_(p) {
 
 function listGroups_(code) {
   code = String(code || '').trim();
-  if (!classExists_(code)) throw new Error('找不到這個課堂代碼');
+  const stage = findClass_(code).stage;
   const groups = rows_(sheet_(GROUP_SHEET, GROUP_HEAD))
     .filter(r => String(r[0]) === code)
     .map(r => ({
@@ -120,5 +146,5 @@ function listGroups_(code) {
       joinedAt: r[3] instanceof Date ? r[3].toISOString() : String(r[3])
     }))
     .sort((a, b) => a.groupNo - b.groupNo);
-  return { ok: true, groups };
+  return { ok: true, stage, groups };
 }

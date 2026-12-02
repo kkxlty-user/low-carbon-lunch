@@ -35,8 +35,9 @@
   function go(phase) { S.phase = phase; save(); render(); window.scrollTo(0, 0); }
 
   function render() {
-    const views = { login: renderLogin, intro: renderIntro, design: renderDesign, result: renderResult, plate: renderPlate, done: renderDone, review: renderReview };
-    topNav.hidden = S.phase === 'login' || S.phase === 'intro';
+    const views = { login: renderLogin, intro: renderIntro, wait: renderWait, design: renderDesign, result: renderResult, plate: renderPlate, done: renderDone, review: renderReview };
+    if (S.phase !== 'wait') stopWait();
+    topNav.hidden = S.phase === 'login' || S.phase === 'intro' || S.phase === 'wait';
     topNav.querySelector('#navRules').hidden = S.phase !== 'review';
     const badge = topNav.querySelector('#groupBadge');
     badge.hidden = !S.groupNo;
@@ -171,12 +172,46 @@
             <h2>歡迎加入！</h2>
             <p class="group-big">你們是 <b>第 ${esc(r.groupNo)} 組</b></p>
             <div class="row-btns"><button class="btn primary big" data-close>開始</button></div>
-          </div>`, (m, close) => { m.querySelector('[data-close]').onclick = () => { close(); go('intro'); }; });
+          </div>`, (m, close) => { m.querySelector('[data-close]').onclick = () => { close(); go('wait'); }; });
       } catch (e) {
         toast(e.message);
         enter.disabled = false; enter.textContent = '進入';
       }
     };
+  }
+
+  /* ---------- 等老師播放情境：學生平板顯示「請看大螢幕」 ---------- */
+  let waitTimer = null, waitGen = 0;
+  function stopWait() { clearTimeout(waitTimer); waitTimer = null; waitGen++; }
+  function renderWait() {
+    app.innerHTML = `<div class="screen center"><div class="panel wait">
+      <div class="wait-emoji">👀</div>
+      <h1>請看大螢幕</h1>
+      <p class="muted">老師播放完情境後，這裡會自動進入菜單設計。</p>
+      ${S.groupNo ? `<p class="group-big">你們是 <b>第 ${esc(S.groupNo)} 組</b></p>` : ''}
+      <p class="t-status" id="waitStatus"></p>
+    </div></div>`;
+    stopWait();
+    const gen = waitGen;
+    const poll = async () => {
+      if (S.phase !== 'wait' || gen !== waitGen) return;
+      try {
+        const r = await API.call('classStatus', { classCode: S.classCode });
+        if (S.phase !== 'wait' || gen !== waitGen) return;
+        if (r.stage && r.stage !== 'intro') {
+          S.introSeen = true; S.tipPending = true;
+          go('design');
+          return;
+        }
+        const st = document.getElementById('waitStatus');
+        if (st) { st.className = 't-status'; st.textContent = ''; }
+      } catch (e) {
+        const st = document.getElementById('waitStatus');
+        if (st) { st.className = 't-status err'; st.textContent = `${e.message}（會自動重試）`; }
+      }
+      if (gen === waitGen) waitTimer = setTimeout(poll, 4000);
+    };
+    poll();
   }
 
   /* ---------- 開場 ---------- */
