@@ -144,11 +144,9 @@
     if (!box) return;
     if (!stage) { box.innerHTML = '<p class="muted">載入中…</p>'; return; }
     if (stage === 'intro') {
-      box.innerHTML = `<h2>📽️ 情境</h2>
-        <p>學生平板現在顯示「請看大螢幕」。人到齊後，播放情境給全班看。</p>
-        <div class="row-btns" style="justify-content:flex-start">
+      box.innerHTML = `<div class="row-btns" style="justify-content:flex-start;margin:0">
           <button class="btn primary big" id="play">▶ 播放情境（投影）</button>
-          <button class="btn" id="startDesign">讓學生開始設計 ➜</button>
+          <button class="btn big" id="startDesign">開始設計菜單 ➜</button>
         </div>`;
       box.querySelector('#startDesign').onclick = e => startDesign(e.currentTarget);
     } else {
@@ -186,7 +184,7 @@
       wrap.remove();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     };
-    const lastBtnText = () => stage === 'intro' ? '讓學生開始設計 ➜' : '結束';
+    const lastBtnText = () => stage === 'intro' ? '開始設計菜單 ➜' : '結束';
     const finish = async btn => {
       if (stage === 'intro') { if (!(await startDesign(btn))) return; }
       close();

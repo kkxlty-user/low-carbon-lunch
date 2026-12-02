@@ -36,6 +36,8 @@
 
   function render() {
     const views = { login: renderLogin, intro: renderIntro, wait: renderWait, design: renderDesign, result: renderResult, plate: renderPlate, done: renderDone, review: renderReview };
+    // 連線上課時，情境由老師投影播放；平板停在「看情境」的舊進度改成「請看大螢幕」
+    if (S.phase === 'intro' && API.enabled() && S.classCode) { S.phase = 'wait'; save(); }
     if (S.phase !== 'wait') stopWait();
     topNav.hidden = S.phase === 'login' || S.phase === 'intro' || S.phase === 'wait';
     topNav.querySelector('#navRules').hidden = S.phase !== 'review';
