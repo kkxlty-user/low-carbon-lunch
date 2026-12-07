@@ -464,7 +464,8 @@
           b.disabled = true;
           try {
             await API.call('returnGroup', { pw, classCode, groupNo: d.groupNo, kind: 'review', target });
-            toast(`已退回，第 ${d.groupNo} 組的平板幾秒內會回去重寫`);
+            alert(`已退回。
+請第 ${d.groupNo} 組學生把網頁重新整理一次，平板就會回去重寫。`);
             close();
             showGroup(d.groupNo);
           } catch (err) { toast(err.message); b.disabled = false; }
@@ -476,7 +477,8 @@
         ret.disabled = true;
         try {
           await API.call('returnGroup', { pw, classCode, groupNo: d.groupNo, kind: rt.kind, round: rt.round });
-          toast(`已退回第 ${d.groupNo} 組，平板幾秒內會回去修改`);
+          alert(`已退回第 ${d.groupNo} 組。
+請這組學生把網頁重新整理一次，平板就會回去修改。`);
           close();
           showGroup(d.groupNo);
         } catch (err) { toast(err.message); ret.disabled = false; }

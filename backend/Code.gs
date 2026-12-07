@@ -69,7 +69,7 @@ function checkPw_(p) {
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  lock.waitLock(30000);  // 很多組同時送出時要排隊，最多等 30 秒
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
@@ -265,18 +265,17 @@ function reviewTasks_(p) {
   const no = groupOf_(code, p.deviceId);
   if (c.order.indexOf(no) < 0) return { ok: true, open: true, late: true, targets: [] };
   const targets = targetsOf_(c.order, no);
+  // 只讀要評的那幾組（作品表有照片，整張讀會很慢；以前每堂課的作品都在同一張表）
   const works = {};
   const sh = sheet_(WORK_SHEET, WORK_HEAD);
-  const last = sh.getLastRow();
-  if (last >= 2) {
-    sh.getRange(2, 1, last - 1, WORK_HEAD.length).getValues().forEach(r => {
-      const g = Number(r[1]);
-      if (String(r[0]) !== code || targets.indexOf(g) < 0) return;
-      let menu = null;
-      try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
-      works[g] = { menu, images: r.slice(4, 8).map(String) };
-    });
-  }
+  cols_(sh, 2).forEach((k, i) => {
+    const g = Number(k[1]);
+    if (String(k[0]) !== code || targets.indexOf(g) < 0) return;
+    const r = sh.getRange(i + 2, 1, 1, 8).getValues()[0];
+    let menu = null;
+    try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
+    works[g] = { menu, images: r.slice(4, 8).map(String) };
+  });
   const done = myReviews_(code, no).map(r => Number(r[2]));
   return {
     ok: true, open: true, groupNo: no,

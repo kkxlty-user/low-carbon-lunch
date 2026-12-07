@@ -157,7 +157,7 @@
       </div>
     </div>`;
     // 學生輸入名字時，先在背景下載情境前兩張圖
-    STORY.slice(0, 2).forEach(p => { new Image().src = p.img; });
+    if (!online) STORY.slice(0, 2).forEach(p => { new Image().src = p.img; }); // 連線上課時情境由老師投影，平板不用下載
     const enter = app.querySelector('#enter');
     enter.onclick = async () => {
       const names = [...app.querySelectorAll('.name-in[data-i]')].map(i => i.value.trim());
@@ -1040,7 +1040,7 @@
     };
     if (waiting && S.reviewTasks) showStart();
 
-    // 每 5 秒問後台：作品有沒有被老師退回、互評開始了沒
+    // 打開這頁時問一次後台（有沒有被退回）；還在等互評時每 8 秒再問，互評開始就停
     const watch = async () => {
       if (!alive()) return;
       try {
@@ -1052,12 +1052,12 @@
       } catch (e) {
         if (waiting) setStatus('doneStatus', `${e.message}（會自動重試）`, true);
       }
-      if (alive()) watchTimer = setTimeout(watch, 5000);
+      if (alive() && waiting && !started) watchTimer = setTimeout(watch, 8000);
     };
     watch();
 
     if (reviewed && !S.reviewLate) {
-      // 自己評完了：每 6 秒看看別組給的建議，收齊就停
+      // 自己評完了：每 10 秒看看別組給的建議，收齊就停
       const poll = async () => {
         if (!alive()) return;
         let again = true;
@@ -1072,14 +1072,14 @@
         } catch (e) {
           setStatus('recvStatus', `${e.message}（會自動重試）`, true);
         }
-        if (again && alive()) waitTimer = setTimeout(poll, 6000);
+        if (again && alive()) waitTimer = setTimeout(poll, 10000);
       };
       poll();
     }
   }
 
   /* ---------- 老師按「退回重做」 ----------
-     每 6 秒問一次後台（任務完成頁由那一頁自己問）；看到新的退回要求就照做 */
+     學生重新整理網頁時問一次後台；看到新的退回要求就照做 */
   function handleStatus(r) {
     const ret = r && r.ret;
     if (!ret || !ret.id || ret.id === S.retHandled) return false;
@@ -1125,15 +1125,12 @@
     return true;
   }
 
-  let watchingAll = false;
-  async function watchAll() {
-    if (!watchingAll && online() && !['login', 'wait', 'done'].includes(S.phase) && !document.querySelector('.overlay')) {
-      watchingAll = true;
-      try { handleStatus(await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() })); }
-      catch (e) { /* 網路不穩時下次再問 */ }
-      watchingAll = false;
-    }
-    setTimeout(watchAll, 6000);
+  /* 打開（或重新整理）網頁時問一次後台：老師有沒有按退回重做。
+     為了不讓後台太忙，平時不一直問；老師退回後請學生重新整理網頁。 */
+  async function checkReturnOnce() {
+    if (!online() || ['login', 'wait', 'done'].includes(S.phase)) return;
+    try { handleStatus(await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() })); }
+    catch (e) { /* 連不上就算了，下次重新整理再問 */ }
   }
 
   /* ---------- 重新開始 ---------- */
@@ -1156,5 +1153,5 @@
 
   render();
   syncRounds(); // 之前還沒送到後台的菜單紀錄，打開時補送
-  watchAll();   // 老師退回重做時，平板自動回去修改
+  checkReturnOnce(); // 老師退回重做後，學生重新整理網頁就會回去修改
 })();

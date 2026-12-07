@@ -10,7 +10,7 @@
 const DATA_SOURCE = '資料來源：Poore and Nemecek (2018)，由 Our World in Data 整理。資料為全球平均估計值，非台灣個別農場的實際土地使用量；土地友善星級為教學遊戲自訂標準，並非官方永續評分。';
 
 const CONFIG = {
-  testMode: true,        // 測試模式：菜單沒填完、反思沒寫也能按「跳過」繼續。正式上課前改成 false
+  testMode: false,       // 測試模式：true 時反思沒寫也能按「跳過」、單機可評自己的菜單（只給老師自己試用）
   backendUrl: 'https://script.google.com/macros/s/AKfycbxRnKHN1aN_R1VtHrJ75vH9-afKnGg41wIefZxKjzBe1JW2Xiw0qViFeuhyz8zV9hGVbA/exec',        // Google 試算表後台的網址（部署 Apps Script 後拿到的 https://script.google.com/macros/s/…/exec）；空白＝單機版
   // 午餐總重量 600 g：參考教育部《學校午餐食物內容及營養基準》（109.12.28 修訂）及國健署《每日飲食指南手冊》食物代換表，
   // 以白飯 250 g、豬肉 35 g、傳統豆腐 80 g、蔬菜 200 g、烹調油 12.5 g 為參考組合（約 577.5 g，不含水果及飲品），
@@ -42,7 +42,7 @@ const CONFIG = {
 //            所以要先把熟飯重量 ÷ 2.5 換回生米重量，再乘以 2.8（不可直接用熟飯重量套入生米數據）
 //            例：熟飯 250 g ÷ 2.5 ＝ 生米 100 g → 100 ÷ 1000 × 2.8 ＝ 0.28 m²
 const RICE = {
-  name: '白飯', emoji: '🍚', img: 'images/foods/rice.png',
+  name: '白飯', emoji: '🍚', img: 'images/foods/rice.webp',
   per100: { kcal: 183, protein: 3.1, carb: 41, fat: 0.3, fiber: 0.6 },
   rawLandPerKg: 2.8,
   cookedRatio: 2.5
@@ -75,55 +75,55 @@ const CATEGORIES = [
    img：食材圖片路徑；沒填就顯示 emoji
    seasoning：（可不填）調味類，比例上限 1、不能單獨成菜 */
 const CARDS = [
-  { id: 'beef', name: '牛肉', emoji: '🐄', img: 'images/foods/beef.png', category: 'meat', land: 326.21, stars: 1,
+  { id: 'beef', name: '牛肉', emoji: '🐄', img: 'images/foods/beef.webp', category: 'meat', land: 326.21, stars: 1,
     per100: { kcal: 180, protein: 20, carb: 0, fat: 11, fiber: 0 } },
-  { id: 'pork', name: '豬肉', emoji: '🐖', img: 'images/foods/pork.png', category: 'meat', land: 17.36, stars: 2,
+  { id: 'pork', name: '豬肉', emoji: '🐖', img: 'images/foods/pork.webp', category: 'meat', land: 17.36, stars: 2,
     per100: { kcal: 150, protein: 21, carb: 0, fat: 7, fiber: 0 } },
-  { id: 'chicken', name: '雞肉', emoji: '🍗', img: 'images/foods/chicken.png', category: 'meat', land: 12.22, stars: 2,
+  { id: 'chicken', name: '雞肉', emoji: '🍗', img: 'images/foods/chicken.webp', category: 'meat', land: 12.22, stars: 2,
     per100: { kcal: 140, protein: 18.5, carb: 0, fat: 7, fiber: 0 } },
-  { id: 'lamb', name: '羊肉', emoji: '🐑', img: 'images/foods/lamb.png', category: 'meat', land: 369.81, stars: 1,
+  { id: 'lamb', name: '羊肉', emoji: '🐑', img: 'images/foods/lamb.webp', category: 'meat', land: 369.81, stars: 1,
     per100: { kcal: 200, protein: 18, carb: 0, fat: 14, fiber: 0 } },
-  { id: 'tofu', name: '豆腐', emoji: '⬜', img: 'images/foods/tofu.png', category: 'meat', land: 3.52, stars: 4,
+  { id: 'tofu', name: '豆腐', emoji: '⬜', img: 'images/foods/tofu.webp', category: 'meat', land: 3.52, stars: 4,
     per100: { kcal: 88, protein: 8.5, carb: 6, fat: 3.4, fiber: 0.6 } },
-  { id: 'egg', name: '雞蛋', emoji: '🥚', img: 'images/foods/egg.png', category: 'meat', land: 6.27, stars: 3,
+  { id: 'egg', name: '雞蛋', emoji: '🥚', img: 'images/foods/egg.webp', category: 'meat', land: 6.27, stars: 3,
     per100: { kcal: 135, protein: 12.5, carb: 1.8, fat: 9, fiber: 0 } },
 
-  { id: 'cheese', name: '起司', emoji: '🧀', img: 'images/foods/cheese.png', category: 'dairy', land: 87.79, stars: 1,
+  { id: 'cheese', name: '起司', emoji: '🧀', img: 'images/foods/cheese.webp', category: 'dairy', land: 87.79, stars: 1,
     per100: { kcal: 350, protein: 22, carb: 3, fat: 28, fiber: 0 } },
 
-  { id: 'cabbage', name: '高麗菜', emoji: '🥬', img: 'images/foods/cabbage.png', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
+  { id: 'cabbage', name: '高麗菜', emoji: '🥬', img: 'images/foods/cabbage.webp', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
     per100: { kcal: 17, protein: 0.8, carb: 3.5, fat: 0, fiber: 1.1 } },
-  { id: 'tomato', name: '番茄', emoji: '🍅', img: 'images/foods/tomato.png', category: 'veg', land: 0.80, stars: 5,
+  { id: 'tomato', name: '番茄', emoji: '🍅', img: 'images/foods/tomato.webp', category: 'veg', land: 0.80, stars: 5,
     per100: { kcal: 16, protein: 0.7, carb: 3, fat: 0.1, fiber: 1 } },
-  { id: 'radish', name: '白蘿蔔', emoji: '🤍', img: 'images/foods/radish.png', category: 'veg', land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
+  { id: 'radish', name: '白蘿蔔', emoji: '🤍', img: 'images/foods/radish.webp', category: 'veg', land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
     per100: { kcal: 14, protein: 0.5, carb: 2.8, fat: 0.1, fiber: 1.1 } },
 
   /* ↓ 新增食材（含上方高麗菜、番茄、白蘿蔔）：可利用碳水化合物、蛋白質、脂肪、膳食纖維為老師提供數值；
        熱量以 可利用碳水×4＋蛋白質×4＋脂肪×9 估算
        土地使用量：資料庫沒有個別品項，皆以最接近的類別估計（estimate 欄位會顯示在卡牌上） */
-  { id: 'spinach', name: '菠菜', emoji: '🌿', img: 'images/foods/spinach.png', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'spinach', name: '菠菜', emoji: '🌿', img: 'images/foods/spinach.webp', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 14, protein: 2.2, carb: 0.5, fat: 0.3, fiber: 1.9 } },
-  { id: 'sweetpotatoleaf', name: '地瓜葉', emoji: '🍃', img: 'images/foods/sweetpotatoleaf.png', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'sweetpotatoleaf', name: '地瓜葉', emoji: '🍃', img: 'images/foods/sweetpotatoleaf.webp', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 20, protein: 3.2, carb: 1.1, fat: 0.3, fiber: 3.3 } },
-  { id: 'lettuce', name: '大陸妹', emoji: '🥗', img: 'images/foods/lettuce.png', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'lettuce', name: '大陸妹', emoji: '🥗', img: 'images/foods/lettuce.webp', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 9, protein: 1, carb: 0.9, fat: 0.2, fiber: 1.4 } },
-  { id: 'cauliflower', name: '白花椰菜', emoji: '🤍', img: 'images/foods/cauliflower.png', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
+  { id: 'cauliflower', name: '白花椰菜', emoji: '🤍', img: 'images/foods/cauliflower.webp', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
     per100: { kcal: 18, protein: 1.8, carb: 2.5, fat: 0.1, fiber: 2 } },
-  { id: 'broccoli', name: '綠花椰菜', emoji: '🥦', img: 'images/foods/broccoli.png', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
+  { id: 'broccoli', name: '綠花椰菜', emoji: '🥦', img: 'images/foods/broccoli.webp', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
     per100: { kcal: 32, protein: 3.4, carb: 3.7, fat: 0.4, fiber: 2.8 } },
-  { id: 'bokchoy', name: '青江菜', emoji: '🥬', img: 'images/foods/bokchoy.png', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
+  { id: 'bokchoy', name: '青江菜', emoji: '🥬', img: 'images/foods/bokchoy.webp', category: 'veg', land: 0.55, stars: 5, estimate: '甘藍類蔬菜（Brassicas）類別平均估計值',
     per100: { kcal: 10, protein: 1.34, carb: 1.06, fat: 0.08, fiber: 1.24 } },
-  { id: 'mushroom', name: '香菇', emoji: '🍄', img: 'images/foods/mushroom.png', category: 'veg', land: 0.38, stars: 5, estimate: '資料庫無菇類數據，暫以其他蔬菜（Other Vegetables）類別平均估計',
+  { id: 'mushroom', name: '香菇', emoji: '🍄', img: 'images/foods/mushroom.webp', category: 'veg', land: 0.38, stars: 5, estimate: '資料庫無菇類數據，暫以其他蔬菜（Other Vegetables）類別平均估計',
     per100: { kcal: 28, protein: 3, carb: 3.8, fat: 0.1, fiber: 3.8 } },
-  { id: 'kingoyster', name: '杏鮑菇', emoji: '🍄', img: 'images/foods/kingoyster.png', category: 'veg', land: 0.38, stars: 5, estimate: '資料庫無菇類數據，暫以其他蔬菜（Other Vegetables）類別平均估計',
+  { id: 'kingoyster', name: '杏鮑菇', emoji: '🍄', img: 'images/foods/kingoyster.webp', category: 'veg', land: 0.38, stars: 5, estimate: '資料庫無菇類數據，暫以其他蔬菜（Other Vegetables）類別平均估計',
     per100: { kcal: 33, protein: 2.7, carb: 5.2, fat: 0.2, fiber: 3.1 } },
-  { id: 'onion', name: '洋蔥', emoji: '🧅', img: 'images/foods/onion.png', category: 'veg', land: 0.39, stars: 5, estimate: '洋蔥及韭蔥類（Onions & Leeks）數據',
+  { id: 'onion', name: '洋蔥', emoji: '🧅', img: 'images/foods/onion.webp', category: 'veg', land: 0.39, stars: 5, estimate: '洋蔥及韭蔥類（Onions & Leeks）數據',
     per100: { kcal: 38, protein: 1, carb: 8.1, fat: 0.2, fiber: 1.4 } },
-  { id: 'zucchini', name: '櫛瓜', emoji: '🥒', img: 'images/foods/zucchini.png', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'zucchini', name: '櫛瓜', emoji: '🥒', img: 'images/foods/zucchini.webp', category: 'veg', land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 12, protein: 2.2, carb: 0.9, fat: 0, fiber: 0.9 } },
-  { id: 'carrot', name: '胡蘿蔔', emoji: '🥕', img: 'images/foods/carrot.png', category: 'veg', land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
+  { id: 'carrot', name: '胡蘿蔔', emoji: '🥕', img: 'images/foods/carrot.webp', category: 'veg', land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
     per100: { kcal: 30, protein: 1.1, carb: 6.3, fat: 0.1, fiber: 2.6 } },
-  { id: 'edamame', name: '毛豆仁', emoji: '🫛', img: 'images/foods/edamame.png', category: 'meat', land: 7.46, stars: 3, estimate: '資料庫無毛豆數據，暫以豌豆類（Peas）估計',
+  { id: 'edamame', name: '毛豆仁', emoji: '🫛', img: 'images/foods/edamame.webp', category: 'meat', land: 7.46, stars: 3, estimate: '資料庫無毛豆數據，暫以豌豆類（Peas）估計',
     per100: { kcal: 112, protein: 14.6, carb: 6.1, fat: 3.3, fiber: 6.4 } },
 
   /* ↓ 辛香料（seasoning: true）：放在每道菜下方的辛香料格，一道菜最多 3 種；不選比例、不顯示克數
@@ -131,19 +131,19 @@ const CARDS = [
        spiceGrams：遊戲計算用的固定重量（取建議範圍中間值，學生看不到），另外加計，不佔每道菜的重量
        碳水、蛋白質、脂肪、膳食纖維為老師提供數值；熱量以 碳水×4＋蛋白質×4＋脂肪×9 估算
        土地使用量：資料庫沒有個別品項，以最接近的類別估計 */
-  { id: 'garlic', name: '蒜頭', emoji: '🧄', img: 'images/foods/garlic.png', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.39, stars: 5, estimate: '資料庫無蒜頭數據，暫以洋蔥及韭蔥類（Onions & Leeks）估計',
+  { id: 'garlic', name: '蒜頭', emoji: '🧄', img: 'images/foods/garlic.webp', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.39, stars: 5, estimate: '資料庫無蒜頭數據，暫以洋蔥及韭蔥類（Onions & Leeks）估計',
     per100: { kcal: 134, protein: 6.7, carb: 26.4, fat: 0.2, fiber: 4.2 } },
-  { id: 'scallion', name: '青蔥', emoji: '🌱', img: 'images/foods/scallion.png', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.39, stars: 5, estimate: '資料庫無青蔥數據，暫以洋蔥及韭蔥類（Onions & Leeks）估計',
+  { id: 'scallion', name: '青蔥', emoji: '🌱', img: 'images/foods/scallion.webp', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.39, stars: 5, estimate: '資料庫無青蔥數據，暫以洋蔥及韭蔥類（Onions & Leeks）估計',
     per100: { kcal: 31, protein: 1.5, carb: 5.5, fat: 0.3, fiber: 2.6 } },
-  { id: 'chili', name: '紅辣椒', emoji: '🌶️', img: 'images/foods/chili.png', category: 'season', seasoning: true, maxGrams: 3, spiceGrams: 2, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'chili', name: '紅辣椒', emoji: '🌶️', img: 'images/foods/chili.webp', category: 'season', seasoning: true, maxGrams: 3, spiceGrams: 2, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 31, protein: 2.3, carb: 4.2, fat: 0.5, fiber: 8.1 } },
-  { id: 'youngginger', name: '嫩薑', emoji: '🫚', img: 'images/foods/youngginger.png', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
+  { id: 'youngginger', name: '嫩薑', emoji: '🫚', img: 'images/foods/youngginger.webp', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
     per100: { kcal: 79, protein: 0.8, carb: 18.4, fat: 0.2, fiber: 1.4 } },
-  { id: 'ginger', name: '老薑', emoji: '🫚', img: 'images/foods/ginger.png', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
+  { id: 'ginger', name: '老薑', emoji: '🫚', img: 'images/foods/ginger.webp', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.33, stars: 5, estimate: '根莖類蔬菜（Root Vegetables）類別平均估計值',
     per100: { kcal: 55, protein: 1.5, carb: 11.3, fat: 0.4, fiber: 2.6 } },
-  { id: 'basil', name: '九層塔', emoji: '🌿', img: 'images/foods/basil.png', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'basil', name: '九層塔', emoji: '🌿', img: 'images/foods/basil.webp', category: 'season', seasoning: true, maxGrams: 10, spiceGrams: 5, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 32, protein: 2.9, carb: 4.4, fat: 0.3, fiber: 3.4 } },
-  { id: 'coriander', name: '香菜', emoji: '🌿', img: 'images/foods/coriander.png', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
+  { id: 'coriander', name: '香菜', emoji: '🌿', img: 'images/foods/coriander.webp', category: 'season', seasoning: true, maxGrams: 5, spiceGrams: 3, land: 0.38, stars: 5, estimate: '其他蔬菜（Other Vegetables）類別平均估計值',
     per100: { kcal: 27, protein: 2.0, carb: 4.4, fat: 0.2, fiber: 3.9 } }
 ];
 
@@ -169,7 +169,7 @@ const STORY = [
 const SCENE_IMG = {
   worried: 'images/story/story2.jpg', // 土地使用量太多：家園變小的石虎
   happy: 'images/story/story1.jpg',   // 達標：動物們溫暖的家
-  tired: 'images/kid.png'             // 營養素不足：沒有精神的小學生
+  tired: 'images/kid.webp'             // 營養素不足：沒有精神的小學生
 };
 
 // 網站上方「任務說明」「操作步驟」按鈕的內容
