@@ -346,6 +346,7 @@
         if (g.reviewTotal && g.reviewDone >= g.reviewTotal) return '✅ 互評完成';
         return `🗳️ 互評 ${g.reviewDone}／${g.reviewTotal}`;
       }
+      if (g.returned) return '↩ 已退回修改';
       if (g.submitted) return '✅ 已送出作品';
       return g.rounds ? `✏️ 已設計 ${g.rounds} 次` : '<span class="muted">設計中</span>';
     };
@@ -443,11 +444,25 @@
     ];
     let cur = rounds.length ? rounds.length - 1 : 3;
     const draw = () => {
-      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><button class="btn" data-close>✕ 關閉</button></div>
-        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? '已送出作品' : '還沒送出作品'}${d.received.length ? `・收到 <span class="heart on">♥</span> ${d.received.filter(r => r.like).length} 個` : ''}</p>
+      const canReturn = d.work && !d.work.returned;
+      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${canReturn ? '<button class="btn" id="ret">↩ 退回重做</button>' : ''}<button class="btn" data-close>✕ 關閉</button></div></div>
+        ${d.work && d.work.returned ? '<p class="note">↩ 已退回，等這組改好後重新按「完成任務」。</p>' : ''}
+        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="heart on">♥</span> ${d.received.filter(r => r.like).length} 個` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
         <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>`;
       box.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { cur = +b.dataset.t; draw(); }; });
+      const ret = box.querySelector('#ret');
+      if (ret) ret.onclick = async () => {
+        if (!confirm(`確定要把第 ${d.groupNo} 組的作品退回嗎？
+這組平板會回到結果頁，可以繼續修改，改好後再按一次「完成任務」。`)) return;
+        ret.disabled = true;
+        try {
+          await API.call('returnWork', { pw, classCode, groupNo: d.groupNo });
+          d.work.returned = true;
+          toast(`已退回第 ${d.groupNo} 組，平板幾秒內會回到結果頁`);
+          draw();
+        } catch (err) { toast(err.message); ret.disabled = false; }
+      };
     };
     draw();
   }

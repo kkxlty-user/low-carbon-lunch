@@ -12,7 +12,8 @@ const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態', '互評名單'];
 const GROUP_SHEET = '組別';
 const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼'];
 const WORK_SHEET = '作品';
-const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4'];
+const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4', '退回'];
+const RETURN_COL = 9;          // 作品表「退回」欄：老師按退回重做時填「退回」，學生重新送出就清空
 const REVIEW_SHEET = '互評';
 const REVIEW_HEAD = ['課堂代碼', '評分組', '被評組', '具體問題與建議', '喜歡', '時間'];
 const LOG_SHEET = '設計紀錄';
@@ -53,6 +54,8 @@ function route_(p) {
     case 'received': return received_(p);
     case 'saveRounds': return withLock_(() => saveRounds_(p));
     case 'groupDetail': checkPw_(p); return groupDetail_(p);
+    case 'returnWork': checkPw_(p); return withLock_(() => returnWork_(p));
+    case 'myStatus': return myStatus_(p);
     default: throw new Error('未知的動作');
   }
 }
@@ -156,8 +159,8 @@ function listGroups_(code) {
   code = String(code || '').trim();
   const c = findClass_(code);
   const roundsOf = roundCounts_(code);
-  const submitted = new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
-    .filter(r => String(r[0]) === code).map(r => Number(r[1])));
+  const st = workStatus_(code);
+  const submitted = new Set(Object.keys(st).filter(g => st[g] === 'ok').map(Number));
   const done = {}, hearts = {};
   rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).forEach(r => {
     if (String(r[0]) !== code) return;
@@ -175,6 +178,7 @@ function listGroups_(code) {
         joinedAt: r[3] instanceof Date ? r[3].toISOString() : String(r[3]),
         rounds: roundsOf[no] || 0,
         submitted: submitted.has(no),
+        returned: st[no] === 'returned',
         inReview,
         reviewDone: done[no] || 0,
         hearts: hearts[no] || 0,
@@ -222,7 +226,7 @@ function submitWork_(p) {
     const s = String((p.images || [])[k] || '');
     return /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s) && s.length <= MAX_CELL ? s : '';
   });
-  const row = [code, no, new Date(), menu].concat(imgs);
+  const row = [code, no, new Date(), menu].concat(imgs, ['']);  // 重新送出：清掉「退回」
   const sh = sheet_(WORK_SHEET, WORK_HEAD);
   const keys = cols_(sh, 2);
   for (let i = 0; i < keys.length; i++) {
@@ -238,9 +242,8 @@ function submitWork_(p) {
 function startReview_(p) {
   const code = String(p.classCode || '').trim();
   const c = findClass_(code);
-  const order = Array.from(new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
-    .filter(r => String(r[0]) === code).map(r => Number(r[1]))))
-    .sort((a, b) => a - b);
+  const st = workStatus_(code);
+  const order = Object.keys(st).filter(g => st[g] === 'ok').map(Number).sort((a, b) => a - b);
   if (order.length < 2) throw new Error('至少要有 2 組送出作品，才能開始互評');
   if (!String(c.sh.getRange(1, 4).getValue())) c.sh.getRange(1, 4).setValue(CLASS_HEAD[3]);
   c.sh.getRange(c.row, 3, 1, 2).setValues([[STAGES.review, JSON.stringify(order)]]);
@@ -380,7 +383,7 @@ function groupDetail_(p) {
       const r = sh.getRange(i + 2, 1, 1, WORK_HEAD.length).getValues()[0];
       let menu = null;
       try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
-      work = { menu, images: r.slice(4, 8).map(String), time: r[2] instanceof Date ? r[2].toISOString() : String(r[2]) };
+      work = { menu, images: r.slice(4, 8).map(String), returned: String(r[8] || '') !== '', time: r[2] instanceof Date ? r[2].toISOString() : String(r[2]) };
       break;
     }
   }
@@ -399,4 +402,45 @@ function groupDetail_(p) {
     given: all.filter(r => Number(r[1]) === no).map(r => pick(r, 2)),
     received: all.filter(r => Number(r[2]) === no).map(r => pick(r, 1))
   };
+}
+
+/* ---------- 退回重做：學生誤交時，老師讓這一組回去繼續修改 ---------- */
+
+// 每組作品狀態：'ok' 已送出、'returned' 被退回（只讀前兩欄和「退回」欄，不讀圖片）
+function workStatus_(code) {
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  const last = sh.getLastRow();
+  const out = {};
+  if (last < 2) return out;
+  const keys = sh.getRange(2, 1, last - 1, 2).getValues();
+  const flags = sh.getRange(2, RETURN_COL, last - 1, 1).getValues();
+  keys.forEach((r, i) => {
+    if (String(r[0]) === code) out[Number(r[1])] = String(flags[i][0] || '') ? 'returned' : 'ok';
+  });
+  return out;
+}
+
+function returnWork_(p) {
+  const code = String(p.classCode || '').trim();
+  findClass_(code);
+  const no = Number(p.groupNo);
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  if (!String(sh.getRange(1, RETURN_COL).getValue())) sh.getRange(1, RETURN_COL).setValue(WORK_HEAD[RETURN_COL - 1]);
+  const keys = cols_(sh, 2);
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
+      sh.getRange(i + 2, RETURN_COL).setValue('退回');
+      return { ok: true };
+    }
+  }
+  throw new Error('這一組還沒送出作品');
+}
+
+// 學生平板查詢：課堂階段、作品有沒有被退回
+function myStatus_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  const no = groupOf_(code, p.deviceId);
+  const st = workStatus_(code)[no] || '';
+  return { ok: true, stage: c.stage, work: st };
 }

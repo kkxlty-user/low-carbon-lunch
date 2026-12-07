@@ -185,8 +185,8 @@
   }
 
   /* ---------- 等老師播放情境：學生平板顯示「請看大螢幕」 ---------- */
-  let waitTimer = null, waitGen = 0;
-  function stopWait() { clearTimeout(waitTimer); waitTimer = null; waitGen++; }
+  let waitTimer = null, watchTimer = null, waitGen = 0;
+  function stopWait() { clearTimeout(waitTimer); clearTimeout(watchTimer); waitTimer = watchTimer = null; waitGen++; }
   function renderWait() {
     app.innerHTML = `<div class="screen center"><div class="panel wait">
       <div class="wait-emoji">👀</div>
@@ -1021,12 +1021,42 @@
     const rv = app.querySelector('#revote');
     if (rv) rv.onclick = () => { S.reviews = []; S.received = []; go('review'); showRules('開始評分'); };
 
-    if (!on || !S.submitted || S.reviewLate) return;
+    if (!on || !S.submitted) return;
     const gen = waitGen;
     const alive = () => S.phase === 'done' && gen === waitGen;
     const setStatus = (id, msg, err) => { const st = document.getElementById(id); if (st) { st.className = 't-status' + (err ? ' err' : ''); st.textContent = msg; } };
 
-    if (reviewed) {
+    // 還沒評：老師按「開始互評」後出現按鈕
+    const waiting = !reviewed && !S.reviewLate;
+    let started = false;
+    const showStart = () => {
+      if (started) return;
+      started = true;
+      setStatus('doneStatus', '');
+      const box = document.getElementById('reviewBox');
+      box.innerHTML = `<p class="note">老師開放互評了！請和組員一起看別組的菜單，寫下建議。</p>
+        <div class="row-btns"><button class="btn primary big" id="startRv">🗳️ 開始互評</button></div>`;
+      box.querySelector('#startRv').onclick = e => loadReviewTasks(e.currentTarget);
+    };
+    if (waiting && S.reviewTasks) showStart();
+
+    // 每 5 秒問後台：作品有沒有被老師退回、互評開始了沒
+    const watch = async () => {
+      if (!alive()) return;
+      try {
+        const r = await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() });
+        if (!alive()) return;
+        if (r.work === 'returned') return backToWork();
+        if (waiting && r.stage === 'review') showStart();
+        if (waiting) setStatus('doneStatus', '');
+      } catch (e) {
+        if (waiting) setStatus('doneStatus', `${e.message}（會自動重試）`, true);
+      }
+      if (alive()) watchTimer = setTimeout(watch, 5000);
+    };
+    watch();
+
+    if (reviewed && !S.reviewLate) {
       // 自己評完了：每 6 秒看看別組給的建議，收齊就停
       const poll = async () => {
         if (!alive()) return;
@@ -1045,30 +1075,18 @@
         if (again && alive()) waitTimer = setTimeout(poll, 6000);
       };
       poll();
-      return;
     }
+  }
 
-    // 還沒評：等老師按「開始互評」，出現按鈕
-    const showStart = () => {
-      const box = document.getElementById('reviewBox');
-      box.innerHTML = `<p class="note">老師開放互評了！請和組員一起看別組的菜單，寫下建議。</p>
-        <div class="row-btns"><button class="btn primary big" id="startRv">🗳️ 開始互評</button></div>`;
-      box.querySelector('#startRv').onclick = e => loadReviewTasks(e.currentTarget);
-    };
-    if (S.reviewTasks) { showStart(); return; }
-    const poll = async () => {
-      if (!alive()) return;
-      try {
-        const r = await API.call('classStatus', { classCode: S.classCode });
-        if (!alive()) return;
-        if (r.stage === 'review') { setStatus('doneStatus', ''); showStart(); return; }
-        setStatus('doneStatus', '');
-      } catch (e) {
-        setStatus('doneStatus', `${e.message}（會自動重試）`, true);
-      }
-      if (alive()) waitTimer = setTimeout(poll, 5000);
-    };
-    poll();
+  /* 老師按了「退回重做」：回到結果頁繼續修改，改好再按完成任務 */
+  function backToWork() {
+    S.submitted = false;
+    go('result');
+    modal(`<div class="story-done">
+        <h2>↩ 老師讓你們回去修改</h2>
+        <p>可以繼續改進菜單，或更換餐盤圖片。<br>改好後，到「我的餐盤」再按一次「完成任務」。</p>
+        <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
+      </div>`);
   }
 
   /* ---------- 重新開始 ---------- */
