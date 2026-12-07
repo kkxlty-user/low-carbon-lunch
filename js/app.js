@@ -908,15 +908,16 @@
     if (!todo.length) return go('done');
     const t = todo[0];
     const n = targets.length - todo.length + 1;
+    const draft = (S.reviewDrafts && S.reviewDrafts[t.id]) || { text: '', like: false }; // 被老師退回的回饋：放回原本的內容
     app.innerHTML = `<div class="screen review">
       <h2>🗳️ 互評投票（${n}／${targets.length}）</h2>
       ${!online() && CONFIG.testMode ? '<p class="note">測試模式：目前沒有別組的菜單，先用自己的菜單試用評價系統。</p>' : ''}
       ${t.round ? resultCardHTML(t.round, t.plate, t.title) : `<div class="review-card"><h3>${esc(t.title)}</h3><p class="muted">讀不到這組的菜單，請告訴老師。</p></div>`}
       <div class="review-form">
         <label class="field"><b>具體問題與建議</b><span class="muted">（必填，至少 ${CONFIG.reviewMinChars} 個字）引導句：${esc(REVIEW_GUIDE)}</span>
-          <textarea id="rvText" rows="3"></textarea></label>
+          <textarea id="rvText" rows="3">${esc(draft.text)}</textarea></label>
         <div class="review-tools"><span class="muted small" id="rvCount">0 字</span></div>
-        <label class="heart-check"><input type="checkbox" id="rvLike"><span class="heart">♡</span> 和小組成員討論後，我們喜歡這份菜單</label>
+        <label class="heart-check"><input type="checkbox" id="rvLike"${draft.like ? ' checked' : ''}><span class="heart${draft.like ? ' on' : ''}">${draft.like ? '♥' : '♡'}</span> 和小組成員討論後，我們喜歡這份菜單</label>
         <div class="row-btns"><button class="btn primary big" id="rvSend">送出評價</button></div>
       </div>
     </div>`;
@@ -927,6 +928,7 @@
     const send = app.querySelector('#rvSend');
     const chars = s => s.replace(/\s/g, '').length;
     ta.oninput = () => { cnt.textContent = `${chars(ta.value)} 字`; };
+    ta.oninput(); // 放回原本內容時，字數也要顯示
     like.onchange = () => { heart.textContent = like.checked ? '♥' : '♡'; heart.classList.toggle('on', like.checked); };
     send.onclick = async () => {
       const text = ta.value.trim();
@@ -943,6 +945,7 @@
         }
       }
       S.reviews.push({ target: t.id, text, like: like.checked, time: new Date().toISOString() });
+      if (S.reviewDrafts) delete S.reviewDrafts[t.id];
       // 測試模式：評自己＝自己收到的建議
       if (t.id === 'self') S.received = [{ text, like: like.checked }];
       save();
@@ -1104,6 +1107,9 @@
     if (ret.kind === 'review') {
       const target = Number(ret.target);
       if (!S.reviews.some(x => x.target === target)) { save(); return false; }
+      const old = S.reviews.find(x => x.target === target) || {};
+      S.reviewDrafts = S.reviewDrafts || {};
+      S.reviewDrafts[target] = { text: old.text || ret.text || '', like: old.text ? !!old.like : !!ret.like };
       S.reviews = S.reviews.filter(x => x.target !== target);
       // 有分派資料就直接回互評畫面重寫；沒有就回任務完成頁，按「開始互評」重新讀取
       go(S.reviewTasks && S.reviewTasks.some(t => t.groupNo === target) ? 'review' : 'done');

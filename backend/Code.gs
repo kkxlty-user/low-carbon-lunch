@@ -452,9 +452,11 @@ function returnGroup_(p) {
     const rsh = sheet_(REVIEW_SHEET, REVIEW_HEAD);
     const ri = rows_(rsh).findIndex(r => String(r[0]) === code && Number(r[1]) === no && Number(r[2]) === target);
     if (ri < 0) throw new Error('找不到這則回饋');
+    const old = rows_(rsh)[ri];
     rsh.deleteRow(ri + 2);
     if (!String(gsh.getRange(1, RETURN_REQ_COL).getValue())) gsh.getRange(1, RETURN_REQ_COL).setValue(GROUP_HEAD[RETURN_REQ_COL - 1]);
-    gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, target }));
+    // 原本寫的內容一起記下來，學生重寫時會放回輸入框
+    gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, target, text: String(old[3]).replace(/^'/, ''), like: String(old[4]) === '♥' }));
     return { ok: true, kind, target };
   }
 
