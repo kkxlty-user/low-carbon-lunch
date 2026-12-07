@@ -410,8 +410,8 @@
       ${menuHTML(m)}`;
   }
 
-  function reviewsHTML(list, who, emptyMsg) {
-    return list.length ? list.map(r => `<div class="received-item"><b>${who(r.groupNo)}</b>${r.like ? '　<span class="heart on">♥</span> 喜歡這份菜單' : ''}<br>${multi(r.text)}</div>`).join('')
+  function reviewsHTML(list, who, emptyMsg, canReturn) {
+    return list.length ? list.map(r => `<div class="received-item">${canReturn ? `<button class="btn small" style="float:right" data-rr="${esc(r.groupNo)}">↩ 退回重寫</button>` : ''}<b>${who(r.groupNo)}</b>${r.like ? '　<span class="heart on">♥</span> 喜歡這份菜單' : ''}<br>${multi(r.text)}</div>`).join('')
       : `<p class="muted">${emptyMsg}</p>`;
   }
 
@@ -438,7 +438,7 @@
     const tabs = [
       ...[0, 1, 2].map(i => ({ label: `${ROUND_NAMES[i]}菜單`, off: !rounds[i], html: () => roundHTML(rounds[i], i) })),
       { label: '🍱 最終作品', off: !d.work, html: () => plateHTML(d.work) },
-      { label: `給別組的回饋（${d.given.length}）`, html: () => reviewsHTML(d.given, g => `給第 ${g} 組`, '還沒有評別組。')
+      { label: `給別組的回饋（${d.given.length}）`, html: () => reviewsHTML(d.given, g => `給第 ${g} 組`, '還沒有評別組。', true)
           + (pending.length ? `<p class="muted small">還沒評：${pending.map(g => `第 ${g} 組`).join('、')}</p>` : '') },
       { label: `收到的回饋（${d.received.length}）`, html: () => reviewsHTML(d.received, g => `第 ${g} 組給的`, '還沒有收到回饋。') }
     ];
@@ -455,8 +455,21 @@
         <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="heart on">♥</span> ${d.received.filter(r => r.like).length} 個` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
         <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>
-        <p class="muted small">退回重做：打開最近一次的菜單或最終作品分頁，右上角會出現退回按鈕。</p>`;
+        <p class="muted small">退回重做：最近一次的菜單、最終作品在右上角退回；互評回饋在「給別組的回饋」分頁，每則旁邊都可以退回。</p>`;
       box.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { cur = +b.dataset.t; draw(); }; });
+      box.querySelectorAll('[data-rr]').forEach(b => {
+        b.onclick = async () => {
+          const target = +b.dataset.rr;
+          if (!confirm(`確定要退回第 ${d.groupNo} 組給第 ${target} 組的回饋嗎？\n這則回饋會刪掉，平板會回到互評畫面重寫。`)) return;
+          b.disabled = true;
+          try {
+            await API.call('returnGroup', { pw, classCode, groupNo: d.groupNo, kind: 'review', target });
+            toast(`已退回，第 ${d.groupNo} 組的平板幾秒內會回去重寫`);
+            close();
+            showGroup(d.groupNo);
+          } catch (err) { toast(err.message); b.disabled = false; }
+        };
+      });
       const ret = box.querySelector('#ret');
       if (ret) ret.onclick = async () => {
         if (!confirm(rt.msg)) return;

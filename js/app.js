@@ -1101,6 +1101,19 @@
       syncRounds();
       return true;
     }
+    if (ret.kind === 'review') {
+      const target = Number(ret.target);
+      if (!S.reviews.some(x => x.target === target)) { save(); return false; }
+      S.reviews = S.reviews.filter(x => x.target !== target);
+      // 有分派資料就直接回互評畫面重寫；沒有就回任務完成頁，按「開始互評」重新讀取
+      go(S.reviewTasks && S.reviewTasks.some(t => t.groupNo === target) ? 'review' : 'done');
+      modal(`<div class="story-done">
+          <h2>↩ 老師讓你們重寫回饋</h2>
+          <p>請重新寫給<b>第 ${esc(target)} 組</b>的建議，寫好再按「送出評價」。</p>
+          <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
+        </div>`);
+      return true;
+    }
     if (!S.submitted) { save(); return false; }
     S.submitted = false;
     go('result');

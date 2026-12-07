@@ -430,7 +430,7 @@ function returnGroup_(p) {
   const code = String(p.classCode || '').trim();
   findClass_(code);
   const no = Number(p.groupNo);
-  const kind = p.kind === 'round' ? 'round' : 'work';
+  const kind = ['round', 'review'].indexOf(p.kind) >= 0 ? p.kind : 'work';
   const gsh = sheet_(GROUP_SHEET, GROUP_HEAD);
   const gi = rows_(gsh).findIndex(r => String(r[0]) === code && Number(r[1]) === no);
   if (gi < 0) throw new Error('找不到這一組');
@@ -445,6 +445,18 @@ function returnGroup_(p) {
     if (!rounds.length || round !== rounds.length) throw new Error('只能退回最近一次的菜單');
     rounds = rounds.slice(0, round - 1);
     lsh.getRange(li + 2, 3, 1, 3).setValues([[new Date(), rounds.length, JSON.stringify(rounds)]]);
+  }
+
+  // 退回一則互評回饋：刪掉這則，這組要重寫給那一組的建議
+  if (kind === 'review') {
+    const target = Number(p.target);
+    const rsh = sheet_(REVIEW_SHEET, REVIEW_HEAD);
+    const ri = rows_(rsh).findIndex(r => String(r[0]) === code && Number(r[1]) === no && Number(r[2]) === target);
+    if (ri < 0) throw new Error('找不到這則回饋');
+    rsh.deleteRow(ri + 2);
+    if (!String(gsh.getRange(1, RETURN_REQ_COL).getValue())) gsh.getRange(1, RETURN_REQ_COL).setValue(GROUP_HEAD[RETURN_REQ_COL - 1]);
+    gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, target }));
+    return { ok: true, kind, target };
   }
 
   // 最終作品標成「退回」（退回菜單時，已送出的作品也一起退回）
