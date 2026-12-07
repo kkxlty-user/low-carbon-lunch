@@ -158,9 +158,11 @@ function listGroups_(code) {
   const roundsOf = roundCounts_(code);
   const submitted = new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
     .filter(r => String(r[0]) === code).map(r => Number(r[1])));
-  const done = {};
+  const done = {}, hearts = {};
   rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).forEach(r => {
-    if (String(r[0]) === code) done[Number(r[1])] = (done[Number(r[1])] || 0) + 1;
+    if (String(r[0]) !== code) return;
+    done[Number(r[1])] = (done[Number(r[1])] || 0) + 1;
+    if (String(r[4]) === '♥') hearts[Number(r[2])] = (hearts[Number(r[2])] || 0) + 1;
   });
   const groups = rows_(sheet_(GROUP_SHEET, GROUP_HEAD))
     .filter(r => String(r[0]) === code)
@@ -175,6 +177,7 @@ function listGroups_(code) {
         submitted: submitted.has(no),
         inReview,
         reviewDone: done[no] || 0,
+        hearts: hearts[no] || 0,
         reviewTotal: inReview ? targetsOf_(c.order, no).length : 0
       };
     })
@@ -319,7 +322,7 @@ function received_(p) {
   const expected = c.order.filter(g => targetsOf_(c.order, g).indexOf(no) >= 0).length;
   const items = all
     .filter(r => Number(r[2]) === no && c.order.indexOf(Number(r[1])) >= 0)
-    .map(r => ({ text: String(r[3]).replace(/^'/, ''), like: String(r[4]) === '♥' }));
+    .map(r => ({ text: String(r[3]).replace(/^'/, '') }));  // 不告訴學生有沒有愛心，只有老師看得到
   return { ok: true, open: true, items, expected };
 }
 

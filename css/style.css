@@ -421,3 +421,4 @@ h2 { font-size: 23px; }
 .d-score .good { color: var(--good, #2e7d32); }
 .d-score .bad { color: var(--bad); }
 .md-ref { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 4px 12px 8px; }
+.t-table .heart, .t-detail p .heart { font-size: 17px; }

@@ -350,10 +350,10 @@
       return g.rounds ? `✏️ 已設計 ${g.rounds} 次` : '<span class="muted">設計中</span>';
     };
     list.innerHTML = `<table class="t-table">
-      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}<th></th></tr></thead>
+      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}${stage === 'review' ? '<th>收到愛心</th>' : ''}<th></th></tr></thead>
       <tbody>${groups.map(g => {
         const isNew = !first && !seen.has(g.groupNo);
-        return `<tr class="click ${isNew ? 'new' : ''}" data-g="${esc(g.groupNo)}" title="查看第 ${esc(g.groupNo)} 組的菜單、反思與回饋"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}<td class="view">查看 ›</td></tr>`;
+        return `<tr class="click ${isNew ? 'new' : ''}" data-g="${esc(g.groupNo)}" title="查看第 ${esc(g.groupNo)} 組的菜單、反思與回饋"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}${stage === 'review' ? `<td class="prog">${g.inReview ? `<span class="heart on">♥</span> ${g.hearts || 0}` : ''}</td>` : ''}<td class="view">查看 ›</td></tr>`;
       }).join('')}</tbody>
     </table>
     <p class="muted small">點一下組別，可以查看每一次的菜單、反思和互評回饋。</p>`;
@@ -444,7 +444,7 @@
     let cur = rounds.length ? rounds.length - 1 : 3;
     const draw = () => {
       box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><button class="btn" data-close>✕ 關閉</button></div>
-        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? '已送出作品' : '還沒送出作品'}</p>
+        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? '已送出作品' : '還沒送出作品'}${d.received.length ? `・收到 <span class="heart on">♥</span> ${d.received.filter(r => r.like).length} 個` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
         <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>`;
       box.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { cur = +b.dataset.t; draw(); }; });

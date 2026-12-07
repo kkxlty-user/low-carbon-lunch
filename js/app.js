@@ -972,7 +972,7 @@
 
   /* ---------- 任務完成 ---------- */
   const receivedHTML = list => list.length
-    ? list.map(r => `<div class="received-item">${r.like ? '<span class="heart on">♥</span> 這組喜歡我們的菜單！<br>' : ''}${esc(r.text).replace(/\n/g, '<br>')}</div>`).join('')
+    ? list.map(r => `<div class="received-item">${esc(r.text).replace(/\n/g, '<br>')}</div>`).join('')
     : '<p class="muted">還沒有收到建議。</p>';
 
   function renderDone() {
@@ -991,7 +991,7 @@
     } else if (!S.submitted) {
       body = '<p class="note">作品還沒送出。請回到我的餐盤，按「完成任務」送出作品。</p>';
     } else if (S.reviewLate) {
-      body = '<p class="note">互評已經開始，你們的作品這次沒有排進互評，請告訴老師。</p>';
+      body = '<p class="note">✅ 作品已送出，老師看得到你們的菜單。<br>互評在你們送出前就開始了，這次不用參加互評。</p>';
     } else if (reviewed) {
       body = `<div class="received">
           <h3>💌 別組給我們的建議</h3>
