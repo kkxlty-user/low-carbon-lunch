@@ -40,6 +40,8 @@
     if (S.phase === 'intro' && API.enabled() && S.classCode) { S.phase = 'wait'; save(); }
     stopWait(); // 換畫面時停掉上一個畫面的自動更新
     topNav.hidden = S.phase === 'login' || S.phase === 'intro' || S.phase === 'wait';
+    // 連線上課時不顯示「重新開始」，避免小朋友誤按清掉菜單；換新的一堂課掃新的 QR code 就會自動從頭開始
+    document.getElementById('resetBtn').hidden = API.enabled() && !!S.classCode;
     topNav.querySelector('#navRules').hidden = S.phase !== 'review';
     const badge = topNav.querySelector('#groupBadge');
     badge.hidden = !S.groupNo;
