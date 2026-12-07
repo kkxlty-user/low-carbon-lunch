@@ -1008,10 +1008,11 @@
       ${body}
       <div class="row-btns">
         ${!on && reviewed && CONFIG.testMode ? '<button class="btn" id="revote">再試一次互評</button>' : ''}
-        <button class="btn" id="back">回到我的餐盤</button>
+        ${on && !S.submitted ? '<button class="btn primary big" id="back">回到我的餐盤</button>' : ''}
       </div>
     </div></div>`;
-    app.querySelector('#back').onclick = () => go('plate');
+    const back = app.querySelector('#back');
+    if (back) back.onclick = () => go('plate'); // 只有作品還沒送出時才有這個按鈕，避免重複交
     const v = app.querySelector('#vote');
     // 按「我要評分」：進入互評並先跳出評分守則
     if (v) v.onclick = () => { go('review'); showRules('開始評分'); };
