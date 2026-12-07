@@ -132,6 +132,7 @@
       catch (e) { toast('複製失敗，請手動選取網址'); }
     };
     seen = new Set();
+    lastGroups = [];
     stage = '';
     renderStage();
     refresh();
@@ -149,14 +150,51 @@
           <button class="btn big" id="startDesign">開始設計菜單 ➜</button>
         </div>`;
       box.querySelector('#startDesign').onclick = e => startDesign(e.currentTarget);
+    } else if (stage === 'design') {
+      box.innerHTML = `<h2>🍱 學生正在設計菜單</h2>
+        <p class="muted">已送出作品 <b id="subCount">${subCountText()}</b>。各組按「完成任務」就會送出作品，之後再按「開始互評」。</p>
+        <div class="row-btns" style="justify-content:flex-start">
+          <button class="btn" id="play">▶ 再播一次情境</button>
+          <button class="btn primary big" id="startReview">開始互評 ➜</button>
+        </div>`;
+      box.querySelector('#startReview').onclick = e => startReview(e.currentTarget);
     } else {
-      box.innerHTML = `<h2>🍱 ${stage === 'review' ? '互評中' : '學生正在設計菜單'}</h2>
-        <p class="muted">之後才加入的組別會直接進入菜單設計。</p>
+      box.innerHTML = `<h2>🗳️ 互評中</h2>
+        <p class="muted">每組評排在後面的 3 組（最後一組接回第一組）。自己評完，才看得到別組給的建議。互評完成 <b id="subCount">${subCountText()}</b>。</p>
         <div class="row-btns" style="justify-content:flex-start">
           <button class="btn" id="play">▶ 再播一次情境</button>
         </div>`;
     }
     box.querySelector('#play').onclick = playStory;
+  }
+
+  let lastGroups = [];
+  function subCountText() {
+    if (stage === 'review') {
+      const inR = lastGroups.filter(g => g.inReview);
+      return `${inR.filter(g => g.reviewDone >= g.reviewTotal).length}／${inR.length} 組`;
+    }
+    return `${lastGroups.filter(g => g.submitted).length}／${lastGroups.length} 組`;
+  }
+
+  async function startReview(btn) {
+    const sub = lastGroups.filter(g => g.submitted);
+    if (sub.length < 2) return toast('至少要有 2 組送出作品，才能開始互評');
+    const missing = lastGroups.filter(g => !g.submitted).map(g => `第 ${g.groupNo} 組`);
+    const msg = missing.length
+      ? `還有 ${missing.length} 組沒送出作品（${missing.join('、')}），這些組別不會參加互評。\n確定要開始互評嗎？`
+      : `${sub.length} 組都送出作品了。確定要開始互評嗎？\n開始後就不能再加入新的作品。`;
+    if (!confirm(msg)) return;
+    btn.disabled = true;
+    try {
+      const r = await API.call('startReview', { pw, classCode });
+      stage = r.stage;
+      renderStage();
+      toast(`互評開始！共 ${r.order.length} 組參加`);
+    } catch (err) {
+      handleErr(err);
+      btn.disabled = false;
+    }
   }
 
   async function startDesign(btn) {
@@ -271,8 +309,8 @@
     try {
       const r = await API.call('listGroups', { pw, classCode: code });
       if (code !== classCode || !app.querySelector('#list')) return;
-      renderGroups(r.groups);
       if (r.stage && r.stage !== stage) { stage = r.stage; renderStage(); }
+      renderGroups(r.groups);
       status.className = 't-status';
       status.textContent = `每 5 秒自動更新・最後更新 ${timeOf(new Date().toISOString())}`;
     } catch (err) {
@@ -289,6 +327,9 @@
   function stopRefresh() { clearTimeout(timer); timer = null; }
 
   function renderGroups(groups) {
+    lastGroups = groups;
+    const sc = app.querySelector('#subCount');
+    if (sc) sc.textContent = subCountText();
     const people = groups.reduce((n, g) => n + String(g.names).split('、').filter(s => s.trim()).length, 0);
     app.querySelector('#groupCount').textContent = groups.length;
     app.querySelector('#peopleCount').textContent = people;
@@ -298,11 +339,20 @@
       return;
     }
     const first = seen.size === 0;
+    const showProg = stage === 'design' || stage === 'review';
+    const prog = g => {
+      if (stage === 'review') {
+        if (!g.inReview) return '<span class="muted">未參加互評</span>';
+        if (g.reviewTotal && g.reviewDone >= g.reviewTotal) return '✅ 互評完成';
+        return `🗳️ 互評 ${g.reviewDone}／${g.reviewTotal}`;
+      }
+      return g.submitted ? '✅ 已送出作品' : '<span class="muted">設計中</span>';
+    };
     list.innerHTML = `<table class="t-table">
-      <thead><tr><th>組別</th><th>組員</th></tr></thead>
+      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}</tr></thead>
       <tbody>${groups.map(g => {
         const isNew = !first && !seen.has(g.groupNo);
-        return `<tr class="${isNew ? 'new' : ''}"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td></tr>`;
+        return `<tr class="${isNew ? 'new' : ''}"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}</tr>`;
       }).join('')}</tbody>
     </table>`;
     groups.forEach(g => seen.add(g.groupNo));

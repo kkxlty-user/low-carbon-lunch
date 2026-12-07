@@ -409,3 +409,4 @@ h2 { font-size: 23px; }
   .dishes, .tray-plate { grid-template-columns: repeat(2, 1fr); }
   .md-grid { grid-template-columns: 1fr; }
 }
+.t-table td.prog { white-space: nowrap; }

@@ -8,9 +8,15 @@
 const TEACHER_PASSWORD = '請改成你的密碼';
 
 const CLASS_SHEET = '課堂';
-const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態'];
+const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態', '互評名單'];
 const GROUP_SHEET = '組別';
 const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼'];
+const WORK_SHEET = '作品';
+const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4'];
+const REVIEW_SHEET = '互評';
+const REVIEW_HEAD = ['課堂代碼', '評分組', '被評組', '具體問題與建議', '喜歡', '時間'];
+const REVIEWS_PER_GROUP = 3;   // 每組評幾組（排在後面的組別，最後一組接回第一組）
+const MAX_CELL = 49000;        // 試算表一格最多 50,000 字
 // 課堂進行到哪個階段（試算表「狀態」欄顯示中文）
 const STAGES = { intro: '看情境', design: '設計菜單', review: '互評' };
 
@@ -38,6 +44,11 @@ function route_(p) {
     case 'setStage': checkPw_(p); return withLock_(() => setStage_(p));
     case 'classStatus': return { ok: true, stage: findClass_(p.classCode).stage };
     case 'join': return withLock_(() => join_(p));
+    case 'startReview': checkPw_(p); return withLock_(() => startReview_(p));
+    case 'submitWork': return withLock_(() => submitWork_(p));
+    case 'reviewTasks': return reviewTasks_(p);
+    case 'submitReview': return withLock_(() => submitReview_(p));
+    case 'received': return received_(p);
     default: throw new Error('未知的動作');
   }
 }
@@ -87,7 +98,9 @@ function findClass_(code) {
     if (String(all[i][0]) !== code) continue;
     const label = String(all[i][2]);
     const stage = Object.keys(STAGES).find(k => STAGES[k] === label) || 'intro';
-    return { sh, row: i + 2, stage };
+    let order = [];
+    try { order = JSON.parse(String(all[i][3] || '[]')).map(Number); } catch (err) { order = []; }
+    return { sh, row: i + 2, stage, order };
   }
   throw new Error('找不到這個課堂代碼');
 }
@@ -137,14 +150,169 @@ function join_(p) {
 
 function listGroups_(code) {
   code = String(code || '').trim();
-  const stage = findClass_(code).stage;
+  const c = findClass_(code);
+  const submitted = new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
+    .filter(r => String(r[0]) === code).map(r => Number(r[1])));
+  const done = {};
+  rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).forEach(r => {
+    if (String(r[0]) === code) done[Number(r[1])] = (done[Number(r[1])] || 0) + 1;
+  });
   const groups = rows_(sheet_(GROUP_SHEET, GROUP_HEAD))
     .filter(r => String(r[0]) === code)
-    .map(r => ({
-      groupNo: Number(r[1]),
-      names: String(r[2]).replace(/^'/, ''),
-      joinedAt: r[3] instanceof Date ? r[3].toISOString() : String(r[3])
-    }))
+    .map(r => {
+      const no = Number(r[1]);
+      const inReview = c.order.indexOf(no) >= 0;
+      return {
+        groupNo: no,
+        names: String(r[2]).replace(/^'/, ''),
+        joinedAt: r[3] instanceof Date ? r[3].toISOString() : String(r[3]),
+        submitted: submitted.has(no),
+        inReview,
+        reviewDone: done[no] || 0,
+        reviewTotal: inReview ? targetsOf_(c.order, no).length : 0
+      };
+    })
     .sort((a, b) => a.groupNo - b.groupNo);
-  return { ok: true, stage, groups };
+  return { ok: true, stage: c.stage, groups };
+}
+
+/* ---------- 互評 ---------- */
+
+// 只讀前 n 欄（作品表有圖片，整張讀很慢）
+function cols_(sh, n) {
+  const last = sh.getLastRow();
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues();
+}
+
+// 用平板的裝置代碼找出是第幾組（學生不能冒用別組）
+function groupOf_(code, device) {
+  device = String(device || '');
+  const r = device && rows_(sheet_(GROUP_SHEET, GROUP_HEAD))
+    .find(r => String(r[0]) === code && String(r[4]) === device);
+  if (!r) throw new Error('找不到你們的組別，請重新掃描 QR code 加入');
+  return Number(r[1]);
+}
+
+// 這一組要評的組別：互評名單裡排在後面的幾組（繞回開頭）
+function targetsOf_(order, no) {
+  const i = order.indexOf(no);
+  if (i < 0) return [];
+  const k = Math.min(REVIEWS_PER_GROUP, order.length - 1);
+  const out = [];
+  for (let j = 1; j <= k; j++) out.push(order[(i + j) % order.length]);
+  return out;
+}
+
+function submitWork_(p) {
+  const code = String(p.classCode || '').trim();
+  findClass_(code);
+  const no = groupOf_(code, p.deviceId);
+  const menu = JSON.stringify(p.menu || {});
+  if (menu.length > MAX_CELL) throw new Error('菜單資料太大');
+  const imgs = [0, 1, 2, 3].map(k => {
+    const s = String((p.images || [])[k] || '');
+    return /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s) && s.length <= MAX_CELL ? s : '';
+  });
+  const row = [code, no, new Date(), menu].concat(imgs);
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  const keys = cols_(sh, 2);
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
+      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+      return { ok: true, groupNo: no };
+    }
+  }
+  sh.appendRow(row);
+  return { ok: true, groupNo: no };
+}
+
+function startReview_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  const order = Array.from(new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
+    .filter(r => String(r[0]) === code).map(r => Number(r[1]))))
+    .sort((a, b) => a - b);
+  if (order.length < 2) throw new Error('至少要有 2 組送出作品，才能開始互評');
+  if (!String(c.sh.getRange(1, 4).getValue())) c.sh.getRange(1, 4).setValue(CLASS_HEAD[3]);
+  c.sh.getRange(c.row, 3, 1, 2).setValues([[STAGES.review, JSON.stringify(order)]]);
+  return { ok: true, stage: 'review', order };
+}
+
+// 這一組已經評過哪些組
+function myReviews_(code, no) {
+  return rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD))
+    .filter(r => String(r[0]) === code && Number(r[1]) === no);
+}
+
+function reviewTasks_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  if (c.stage !== 'review') return { ok: true, open: false };
+  const no = groupOf_(code, p.deviceId);
+  if (c.order.indexOf(no) < 0) return { ok: true, open: true, late: true, targets: [] };
+  const targets = targetsOf_(c.order, no);
+  const works = {};
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, WORK_HEAD.length).getValues().forEach(r => {
+      const g = Number(r[1]);
+      if (String(r[0]) !== code || targets.indexOf(g) < 0) return;
+      let menu = null;
+      try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
+      works[g] = { menu, images: r.slice(4, 8).map(String) };
+    });
+  }
+  const done = myReviews_(code, no).map(r => Number(r[2]));
+  return {
+    ok: true, open: true, groupNo: no,
+    targets: targets.map(g => ({ groupNo: g, work: works[g] || null })),
+    done
+  };
+}
+
+function submitReview_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  if (c.stage !== 'review') throw new Error('互評還沒開始');
+  const no = groupOf_(code, p.deviceId);
+  const target = Number(p.target);
+  const targets = targetsOf_(c.order, no);
+  if (targets.indexOf(target) < 0) throw new Error('這一組不是你們要評的組別');
+  const text = String(p.text || '').trim().slice(0, 500);
+  if (!text) throw new Error('請寫下建議');
+  const row = [code, no, target, safe_(text), p.like ? '♥' : '', new Date()];
+  const sh = sheet_(REVIEW_SHEET, REVIEW_HEAD);
+  const all = rows_(sh);
+  let found = false;
+  for (let i = 0; i < all.length; i++) {
+    const r = all[i];
+    if (String(r[0]) === code && Number(r[1]) === no && Number(r[2]) === target) {
+      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+      found = true;
+      break;
+    }
+  }
+  if (!found) sh.appendRow(row);
+  const done = new Set(myReviews_(code, no).map(r => Number(r[2])));
+  if (!found) done.add(target);
+  return { ok: true, done: targets.filter(g => done.has(g)).length, total: targets.length };
+}
+
+// 別組給這一組的建議：自己評完才看得到；不顯示是哪一組寫的
+function received_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  if (c.stage !== 'review') return { ok: true, open: false };
+  const no = groupOf_(code, p.deviceId);
+  if (c.order.indexOf(no) < 0) return { ok: true, open: true, late: true, items: [] };
+  const mine = targetsOf_(c.order, no);
+  const all = rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).filter(r => String(r[0]) === code);
+  const doneSet = new Set(all.filter(r => Number(r[1]) === no).map(r => Number(r[2])));
+  if (mine.some(g => !doneSet.has(g))) return { ok: true, open: true, locked: true, items: [] };
+  const expected = c.order.filter(g => targetsOf_(c.order, g).indexOf(no) >= 0).length;
+  const items = all
+    .filter(r => Number(r[2]) === no && c.order.indexOf(Number(r[1])) >= 0)
+    .map(r => ({ text: String(r[3]).replace(/^'/, ''), like: String(r[4]) === '♥' }));
+  return { ok: true, open: true, items, expected };
 }

@@ -15,7 +15,7 @@
   }
   function newState() {
     return {
-      phase: 'login', names: ['', '', ''], introSeen: false, tipPending: false, reviews: [], received: [],
+      phase: 'login', names: ['', '', ''], introSeen: false, tipPending: false, reviews: [], received: [], submitted: false,
       rounds: [], draft: emptyMenu(), reflection: { change: '', evidence: '', thoughts: '' },
       plate: [null, null, null, null]
     };
@@ -38,7 +38,7 @@
     const views = { login: renderLogin, intro: renderIntro, wait: renderWait, design: renderDesign, result: renderResult, plate: renderPlate, done: renderDone, review: renderReview };
     // 連線上課時，情境由老師投影播放；平板停在「看情境」的舊進度改成「請看大螢幕」
     if (S.phase === 'intro' && API.enabled() && S.classCode) { S.phase = 'wait'; save(); }
-    if (S.phase !== 'wait') stopWait();
+    stopWait(); // 換畫面時停掉上一個畫面的自動更新
     topNav.hidden = S.phase === 'login' || S.phase === 'intro' || S.phase === 'wait';
     topNav.querySelector('#navRules').hidden = S.phase !== 'review';
     const badge = topNav.querySelector('#groupBadge');
@@ -778,7 +778,42 @@
       b.onclick = () => { S.plate[+b.dataset.del] = null; save(); renderPlate(); };
     });
     app.querySelector('#back').onclick = () => go('result');
-    app.querySelector('#finish').onclick = () => go('done');
+    app.querySelector('#finish').onclick = async e => {
+      if (!online()) return go('done');
+      // 連線上課：把作品送到後台，互評時別組才看得到
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = '送出作品中…';
+      try {
+        const images = await Promise.all(S.plate.map(shrinkForUpload));
+        await API.call('submitWork', { classCode: S.classCode, deviceId: API.deviceId(), menu: r.menu, images });
+        S.submitted = true;
+        go('done');
+      } catch (err) {
+        toast(err.message);
+        btn.disabled = false; btn.textContent = '完成任務';
+      }
+    };
+  }
+
+  /* 連線上課（有後台、已加入組別） */
+  function online() { return API.enabled() && !!S.classCode && !!S.groupNo; }
+
+  /* 上傳前把餐盤圖片縮小（試算表一格放不下太大的圖） */
+  function shrinkForUpload(src) {
+    return new Promise(resolve => {
+      if (!src) return resolve('');
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 240;
+        canvas.getContext('2d').drawImage(img, 0, 0, 240, 240);
+        let q = 0.75, out = canvas.toDataURL('image/jpeg', q);
+        while (out.length > 45000 && q > 0.3) { q -= 0.1; out = canvas.toDataURL('image/jpeg', q); }
+        resolve(out.length > 45000 ? '' : out);
+      };
+      img.onerror = () => resolve('');
+      img.src = src;
+    });
   }
 
   /* 圖片裁成正方形並壓縮，存在瀏覽器 */
@@ -826,22 +861,39 @@
   }
 
   /* ---------- 互評 ----------
-     正式版：系統分派 3 個別組的成果卡。
-     測試模式（單機）：沒有別組，暫時評自己的菜單，用來試用評價系統。 */
+     連線上課：老師按「開始互評」後，系統分派排在後面的 3 組作品給這一組評。
+     單機（測試）：沒有別組，暫時評自己的菜單，用來試用評價系統。 */
   function reviewTargets() {
+    if (online()) {
+      return (S.reviewTasks || []).map(t => ({
+        id: t.groupNo,
+        title: `第 ${t.groupNo} 組的菜單`,
+        round: t.work && t.work.menu && Array.isArray(t.work.menu.dishes) ? { menu: t.work.menu, result: computeMenu(t.work.menu) } : null,
+        plate: t.work ? t.work.images : null
+      }));
+    }
     const last = S.rounds[S.rounds.length - 1];
     return [{ id: 'self', title: '測試：評自己的菜單', round: last, plate: S.plate }];
+  }
+  const reviewedIds = () => new Set(S.reviews.map(r => r.target));
+  function reviewsFinished() {
+    if (!online()) return S.reviews.length > 0;
+    if (!S.reviewTasks) return false;
+    const ids = reviewedIds();
+    return S.reviewTasks.every(t => ids.has(t.groupNo));
   }
 
   function renderReview() {
     const targets = reviewTargets();
-    const i = S.reviews.length;
-    if (i >= targets.length) return go('done');
-    const t = targets[i];
+    const ids = reviewedIds();
+    const todo = targets.filter(t => !ids.has(t.id));
+    if (!todo.length) return go('done');
+    const t = todo[0];
+    const n = targets.length - todo.length + 1;
     app.innerHTML = `<div class="screen review">
-      <h2>🗳️ 互評投票（${i + 1}／${targets.length}）</h2>
-      ${CONFIG.testMode ? '<p class="note">測試模式：目前沒有別組的菜單，先用自己的菜單試用評價系統。</p>' : ''}
-      ${resultCardHTML(t.round, t.plate, t.title)}
+      <h2>🗳️ 互評投票（${n}／${targets.length}）</h2>
+      ${!online() && CONFIG.testMode ? '<p class="note">測試模式：目前沒有別組的菜單，先用自己的菜單試用評價系統。</p>' : ''}
+      ${t.round ? resultCardHTML(t.round, t.plate, t.title) : `<div class="review-card"><h3>${esc(t.title)}</h3><p class="muted">讀不到這組的菜單，請告訴老師。</p></div>`}
       <div class="review-form">
         <label class="field"><b>具體問題與建議</b><span class="muted">（必填，至少 ${CONFIG.reviewMinChars} 個字）引導句：${esc(REVIEW_GUIDE)}</span>
           <textarea id="rvText" rows="3"></textarea></label>
@@ -854,39 +906,92 @@
     const cnt = app.querySelector('#rvCount');
     const like = app.querySelector('#rvLike');
     const heart = app.querySelector('.heart');
+    const send = app.querySelector('#rvSend');
     const chars = s => s.replace(/\s/g, '').length;
     ta.oninput = () => { cnt.textContent = `${chars(ta.value)} 字`; };
     like.onchange = () => { heart.textContent = like.checked ? '♥' : '♡'; heart.classList.toggle('on', like.checked); };
-    app.querySelector('#rvSend').onclick = () => {
+    send.onclick = async () => {
       const text = ta.value.trim();
       if (chars(text) < CONFIG.reviewMinChars) return toast(`建議至少要寫 ${CONFIG.reviewMinChars} 個字喔`);
       if (!checkWords([['具體問題與建議', text]])) return;
+      if (online()) {
+        send.disabled = true; send.textContent = '送出中…';
+        try {
+          await API.call('submitReview', { classCode: S.classCode, deviceId: API.deviceId(), target: t.id, text, like: like.checked });
+        } catch (err) {
+          toast(err.message);
+          send.disabled = false; send.textContent = '送出評價';
+          return;
+        }
+      }
       S.reviews.push({ target: t.id, text, like: like.checked, time: new Date().toISOString() });
       // 測試模式：評自己＝自己收到的建議
       if (t.id === 'self') S.received = [{ text, like: like.checked }];
       save();
-      if (S.reviews.length >= targets.length) go('done'); else render();
+      if (todo.length <= 1) { toast('評價都送出了！'); go('done'); } else { toast('已送出，換下一組'); render(); }
     };
   }
 
+  /* 向後台拿這一組要評的作品 */
+  async function loadReviewTasks(btn) {
+    if (btn) { btn.disabled = true; btn.textContent = '讀取別組作品中…'; }
+    try {
+      const r = await API.call('reviewTasks', { classCode: S.classCode, deviceId: API.deviceId() });
+      if (!r.open) { toast('老師還沒開放互評'); return render(); }
+      S.reviewLate = !!r.late;
+      S.reviewTasks = r.targets || [];
+      // 之前在這台或別台平板評過的，算已完成
+      const ids = reviewedIds();
+      (r.done || []).forEach(g => { if (!ids.has(g)) S.reviews.push({ target: g, text: '', like: false }); });
+      save();
+      if (S.reviewLate || reviewsFinished()) return render();
+      go('review'); showRules('開始評分');
+    } catch (err) {
+      toast(err.message);
+      if (btn) { btn.disabled = false; btn.textContent = '🗳️ 開始互評'; }
+    }
+  }
+
   /* ---------- 任務完成 ---------- */
+  const receivedHTML = list => list.length
+    ? list.map(r => `<div class="received-item">${r.like ? '<span class="heart on">♥</span> 這組喜歡我們的菜單！<br>' : ''}${esc(r.text).replace(/\n/g, '<br>')}</div>`).join('')
+    : '<p class="muted">還沒有收到建議。</p>';
+
   function renderDone() {
-    const reviewed = S.reviews.length > 0;
-    const received = S.received || [];
+    const on = online();
+    const reviewed = reviewsFinished();
+    let body;
+    if (!on) {
+      const received = S.received || [];
+      body = reviewed ? `<div class="received">
+          <h3>💌 別組給我們的建議</h3>
+          ${receivedHTML(received)}
+          ${CONFIG.testMode ? '<p class="muted small">（測試模式：這是你剛剛評自己的內容）</p>' : ''}
+        </div>`
+        : CONFIG.testMode ? '<div class="row-btns"><button class="btn primary big" id="vote">🗳️ 我要評分（測試）</button></div>'
+        : '<p class="note">互評投票會在老師開放後進行。</p>';
+    } else if (!S.submitted) {
+      body = '<p class="note">作品還沒送出。請回到我的餐盤，按「完成任務」送出作品。</p>';
+    } else if (S.reviewLate) {
+      body = '<p class="note">互評已經開始，你們的作品這次沒有排進互評，請告訴老師。</p>';
+    } else if (reviewed) {
+      body = `<div class="received">
+          <h3>💌 別組給我們的建議</h3>
+          <div id="recvList"><p class="muted">讀取中…</p></div>
+          <p class="t-status" id="recvStatus"></p>
+        </div>`;
+    } else {
+      body = `<div id="reviewBox"><p class="note">✅ 作品已送出！等老師開放互評…</p></div>
+        <p class="t-status" id="doneStatus"></p>`;
+    }
     app.innerHTML = `<div class="screen center"><div class="panel done">
       <img class="scene-img done-img" src="${SCENE_IMG.happy}" alt="動物們溫暖的家">
       <div class="bubble">${esc(ENDING_LINE)}</div>
       <h2>🎉 任務完成！</h2>
       <p class="muted">${S.groupNo ? `第 ${esc(S.groupNo)} 組・` : ''}組員：${esc(S.names.filter(Boolean).join('、'))}</p>
-      ${reviewed ? `<div class="received">
-          <h3>💌 別組給我們的建議</h3>
-          ${received.length ? received.map(r => `<div class="received-item">${r.like ? '<span class="heart on">♥</span> 這組喜歡我們的菜單！<br>' : ''}${esc(r.text).replace(/\n/g, '<br>')}</div>`).join('') : '<p class="muted">還沒有收到建議。</p>'}
-          ${CONFIG.testMode ? '<p class="muted small">（測試模式：這是你剛剛評自己的內容）</p>' : ''}
-        </div>`
-        : CONFIG.testMode ? '<div class="row-btns"><button class="btn primary big" id="vote">🗳️ 我要評分（測試）</button></div>'
-        : '<p class="note">互評投票會在老師開放後進行。</p>'}
+      ${body}
       <div class="row-btns">
-        ${reviewed && CONFIG.testMode ? '<button class="btn" id="revote">再試一次互評</button>' : ''}
+        ${!on && reviewed && CONFIG.testMode ? '<button class="btn" id="revote">再試一次互評</button>' : ''}
         <button class="btn" id="back">回到我的餐盤</button>
       </div>
     </div></div>`;
@@ -896,6 +1001,55 @@
     if (v) v.onclick = () => { go('review'); showRules('開始評分'); };
     const rv = app.querySelector('#revote');
     if (rv) rv.onclick = () => { S.reviews = []; S.received = []; go('review'); showRules('開始評分'); };
+
+    if (!on || !S.submitted || S.reviewLate) return;
+    const gen = waitGen;
+    const alive = () => S.phase === 'done' && gen === waitGen;
+    const setStatus = (id, msg, err) => { const st = document.getElementById(id); if (st) { st.className = 't-status' + (err ? ' err' : ''); st.textContent = msg; } };
+
+    if (reviewed) {
+      // 自己評完了：每 6 秒看看別組給的建議，收齊就停
+      const poll = async () => {
+        if (!alive()) return;
+        let again = true;
+        try {
+          const r = await API.call('received', { classCode: S.classCode, deviceId: API.deviceId() });
+          if (!alive()) return;
+          const items = r.items || [];
+          document.getElementById('recvList').innerHTML = receivedHTML(items);
+          const exp = r.expected || 0;
+          again = items.length < exp;
+          setStatus('recvStatus', again ? `已收到 ${items.length}／${exp} 組的建議，別組還在評，會自動更新…` : `${exp} 組的建議都收到了！`);
+        } catch (e) {
+          setStatus('recvStatus', `${e.message}（會自動重試）`, true);
+        }
+        if (again && alive()) waitTimer = setTimeout(poll, 6000);
+      };
+      poll();
+      return;
+    }
+
+    // 還沒評：等老師按「開始互評」，出現按鈕
+    const showStart = () => {
+      const box = document.getElementById('reviewBox');
+      box.innerHTML = `<p class="note">老師開放互評了！請和組員一起看別組的菜單，寫下建議。</p>
+        <div class="row-btns"><button class="btn primary big" id="startRv">🗳️ 開始互評</button></div>`;
+      box.querySelector('#startRv').onclick = e => loadReviewTasks(e.currentTarget);
+    };
+    if (S.reviewTasks) { showStart(); return; }
+    const poll = async () => {
+      if (!alive()) return;
+      try {
+        const r = await API.call('classStatus', { classCode: S.classCode });
+        if (!alive()) return;
+        if (r.stage === 'review') { setStatus('doneStatus', ''); showStart(); return; }
+        setStatus('doneStatus', '');
+      } catch (e) {
+        setStatus('doneStatus', `${e.message}（會自動重試）`, true);
+      }
+      if (alive()) waitTimer = setTimeout(poll, 5000);
+    };
+    poll();
   }
 
   /* ---------- 重新開始 ---------- */
