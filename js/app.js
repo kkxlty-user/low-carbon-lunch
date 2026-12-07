@@ -1046,7 +1046,7 @@
       try {
         const r = await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() });
         if (!alive()) return;
-        if (r.work === 'returned') return backToWork();
+        if (handleStatus(r)) return;
         if (waiting && r.stage === 'review') showStart();
         if (waiting) setStatus('doneStatus', '');
       } catch (e) {
@@ -1078,8 +1078,30 @@
     }
   }
 
-  /* 老師按了「退回重做」：回到結果頁繼續修改，改好再按完成任務 */
-  function backToWork() {
+  /* ---------- 老師按「退回重做」 ----------
+     每 6 秒問一次後台（任務完成頁由那一頁自己問）；看到新的退回要求就照做 */
+  function handleStatus(r) {
+    const ret = r && r.ret;
+    if (!ret || !ret.id || ret.id === S.retHandled) return false;
+    S.retHandled = ret.id;
+    if (ret.kind === 'round') {
+      const n = Number(ret.round);
+      if (!(n >= 1 && S.rounds.length >= n)) { save(); return false; }
+      const back = S.rounds[n - 1];
+      S.draft = clone(back.menu);
+      S.reflection = back.reflection ? clone(back.reflection) : { change: '', evidence: '', thoughts: '' };
+      S.rounds = S.rounds.slice(0, n - 1);
+      S.submitted = false;
+      go('design');
+      modal(`<div class="story-done">
+          <h2>↩ 老師讓你們修改${ROUND_NAMES[n - 1]}菜單</h2>
+          <p>剛剛的菜單已經放回設計畫面，可以繼續修改。<br>改好後再按一次「送出菜單」。</p>
+          <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
+        </div>`);
+      syncRounds();
+      return true;
+    }
+    if (!S.submitted) { save(); return false; }
     S.submitted = false;
     go('result');
     modal(`<div class="story-done">
@@ -1087,6 +1109,18 @@
         <p>可以繼續改進菜單，或更換餐盤圖片。<br>改好後，到「我的餐盤」再按一次「完成任務」。</p>
         <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
       </div>`);
+    return true;
+  }
+
+  let watchingAll = false;
+  async function watchAll() {
+    if (!watchingAll && online() && !['login', 'wait', 'done'].includes(S.phase) && !document.querySelector('.overlay')) {
+      watchingAll = true;
+      try { handleStatus(await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() })); }
+      catch (e) { /* 網路不穩時下次再問 */ }
+      watchingAll = false;
+    }
+    setTimeout(watchAll, 6000);
   }
 
   /* ---------- 重新開始 ---------- */
@@ -1109,4 +1143,5 @@
 
   render();
   syncRounds(); // 之前還沒送到後台的菜單紀錄，打開時補送
+  watchAll();   // 老師退回重做時，平板自動回去修改
 })();

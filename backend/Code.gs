@@ -10,7 +10,8 @@ const TEACHER_PASSWORD = '請改成你的密碼';
 const CLASS_SHEET = '課堂';
 const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態', '互評名單'];
 const GROUP_SHEET = '組別';
-const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼'];
+const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼', '退回要求'];
+const RETURN_REQ_COL = 6;      // 組別表「退回要求」欄：老師最近一次按退回的內容（學生平板看到就照做）
 const WORK_SHEET = '作品';
 const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4', '退回'];
 const RETURN_COL = 9;          // 作品表「退回」欄：老師按退回重做時填「退回」，學生重新送出就清空
@@ -54,7 +55,8 @@ function route_(p) {
     case 'received': return received_(p);
     case 'saveRounds': return withLock_(() => saveRounds_(p));
     case 'groupDetail': checkPw_(p); return groupDetail_(p);
-    case 'returnWork': checkPw_(p); return withLock_(() => returnWork_(p));
+    case 'returnWork': checkPw_(p); return withLock_(() => returnGroup_(Object.assign({}, p, { kind: 'work' })));
+    case 'returnGroup': checkPw_(p); return withLock_(() => returnGroup_(p));
     case 'myStatus': return myStatus_(p);
     default: throw new Error('未知的動作');
   }
@@ -420,27 +422,52 @@ function workStatus_(code) {
   return out;
 }
 
-function returnWork_(p) {
+
+// 學生平板查詢：課堂階段、作品有沒有被退回
+
+// 退回重做：kind = 'round' 退回最近一次菜單（刪掉那一次，回到設計畫面修改）；kind = 'work' 退回最終作品（回到結果頁）
+function returnGroup_(p) {
   const code = String(p.classCode || '').trim();
   findClass_(code);
   const no = Number(p.groupNo);
+  const kind = p.kind === 'round' ? 'round' : 'work';
+  const gsh = sheet_(GROUP_SHEET, GROUP_HEAD);
+  const gi = rows_(gsh).findIndex(r => String(r[0]) === code && Number(r[1]) === no);
+  if (gi < 0) throw new Error('找不到這一組');
+
+  let round = 0;
+  if (kind === 'round') {
+    const lsh = sheet_(LOG_SHEET, LOG_HEAD);
+    const li = rows_(lsh).findIndex(r => String(r[0]) === code && Number(r[1]) === no);
+    let rounds = [];
+    if (li >= 0) { try { rounds = JSON.parse(String(lsh.getRange(li + 2, 5).getValue())); } catch (err) { rounds = []; } }
+    round = Number(p.round);
+    if (!rounds.length || round !== rounds.length) throw new Error('只能退回最近一次的菜單');
+    rounds = rounds.slice(0, round - 1);
+    lsh.getRange(li + 2, 3, 1, 3).setValues([[new Date(), rounds.length, JSON.stringify(rounds)]]);
+  }
+
+  // 最終作品標成「退回」（退回菜單時，已送出的作品也一起退回）
   const sh = sheet_(WORK_SHEET, WORK_HEAD);
   if (!String(sh.getRange(1, RETURN_COL).getValue())) sh.getRange(1, RETURN_COL).setValue(WORK_HEAD[RETURN_COL - 1]);
   const keys = cols_(sh, 2);
-  for (let i = 0; i < keys.length; i++) {
-    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
-      sh.getRange(i + 2, RETURN_COL).setValue('退回');
-      return { ok: true };
-    }
-  }
-  throw new Error('這一組還沒送出作品');
+  const wi = keys.findIndex(r => String(r[0]) === code && Number(r[1]) === no);
+  if (wi >= 0) sh.getRange(wi + 2, RETURN_COL).setValue('退回');
+  else if (kind === 'work') throw new Error('這一組還沒送出作品');
+
+  if (!String(gsh.getRange(1, RETURN_REQ_COL).getValue())) gsh.getRange(1, RETURN_REQ_COL).setValue(GROUP_HEAD[RETURN_REQ_COL - 1]);
+  gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, round }));
+  return { ok: true, kind, round };
 }
 
-// 學生平板查詢：課堂階段、作品有沒有被退回
+// 學生平板查詢：課堂階段、作品狀態、老師的退回要求
 function myStatus_(p) {
   const code = String(p.classCode || '').trim();
   const c = findClass_(code);
-  const no = groupOf_(code, p.deviceId);
-  const st = workStatus_(code)[no] || '';
-  return { ok: true, stage: c.stage, work: st };
+  const device = String(p.deviceId || '');
+  const g = device && rows_(sheet_(GROUP_SHEET, GROUP_HEAD)).find(r => String(r[0]) === code && String(r[4]) === device);
+  if (!g) throw new Error('找不到你們的組別，請重新掃描 QR code 加入');
+  let ret = null;
+  try { ret = g[RETURN_REQ_COL - 1] ? JSON.parse(String(g[RETURN_REQ_COL - 1])) : null; } catch (err) { ret = null; }
+  return { ok: true, stage: c.stage, work: workStatus_(code)[Number(g[1])] || '', ret };
 }
