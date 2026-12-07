@@ -114,10 +114,12 @@
             </div>
             <div id="list"><p class="muted">載入中…</p></div>
             <p class="t-status" id="status"></p>
+            <div class="row-btns" style="justify-content:flex-start"><button class="btn" id="exportAll">📄 匯出全班歷程（列印／PDF）</button></div>
           </div>
         </div>
       </div>`;
     bindCommon();
+    app.querySelector('#exportAll').onclick = () => exportGroups(lastGroups.map(g => g.groupNo));
     app.querySelector('#big').onclick = () => {
       const full = document.createElement('div');
       full.className = 'qr-full';
@@ -415,6 +417,84 @@
       : `<p class="muted">${emptyMsg}</p>`;
   }
 
+  /* ---------- 匯出歷程：開新分頁，排成可以列印或存成 PDF 的樣子 ---------- */
+  function groupRecordHTML(d) {
+    const rounds = Array.isArray(d.rounds) ? d.rounds : [];
+    const hearts = d.received.filter(r => r.like).length;
+    const last = rounds.length ? rounds[rounds.length - 1] : null;
+    const res = last && last.menu && Array.isArray(last.menu.dishes) ? computeMenu(last.menu) : null;
+    return `<section class="x-group">
+      <h2>第 ${esc(d.groupNo)} 組　<small>${esc(d.names)}</small></h2>
+      <p class="x-sum">設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '最終作品已退回修改' : '已送出最終作品') : '還沒送出最終作品'}
+        ${res ? `・最後一次：${starTag(starsFor(res.land), 'land')} ${starTag(nutriStars(res), 'nutri')}` : ''}
+        ・收到回饋 ${d.received.length} 則（<span class="heart on">♥</span> ${hearts}）</p>
+      ${rounds.map((r, i) => `<div class="x-part"><h3>${ROUND_NAMES[i] || `第 ${i + 1} 次`}菜單</h3>${roundHTML(r, i)}</div>`).join('') || '<p class="muted">還沒有送出菜單。</p>'}
+      ${d.work ? `<div class="x-part"><h3>🍱 最終作品</h3>${plateHTML(d.work)}</div>` : ''}
+      <div class="x-part"><h3>給別組的回饋</h3>${reviewsHTML(d.given, g => `給第 ${g} 組`, '沒有評別組。')}</div>
+      <div class="x-part"><h3>收到的回饋</h3>${reviewsHTML(d.received, g => `第 ${g} 組給的`, '沒有收到回饋。')}</div>
+    </section>`;
+  }
+
+  async function exportGroups(nos, preloaded) {
+    if (!nos.length) return toast('還沒有組別可以匯出');
+    // 先開分頁（要在按下按鈕的當下開，瀏覽器才不會擋）
+    const w = window.open('', '_blank');
+    if (!w) return toast('瀏覽器擋住了新分頁，請允許這個網站開啟彈出式視窗');
+    const base = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
+    const title = `永續午餐營養師 學習歷程｜課堂 ${classCode}${nos.length === 1 ? `・第 ${nos[0]} 組` : ''}`;
+    w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><base href="${esc(base)}">
+      <title>${esc(title)}</title><link rel="stylesheet" href="css/style.css">
+      <style>
+        body { background: #fff; }
+        .x-wrap { max-width: 900px; margin: 0 auto; padding: 16px; }
+        .x-bar { position: sticky; top: 0; background: #fffbea; border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 5; }
+        .x-group { border-top: 4px solid var(--line); padding-top: 10px; margin-top: 24px; }
+        .x-group h2 small { font-weight: 400; color: var(--muted); font-size: 18px; }
+        .x-part { break-inside: auto; }
+        .x-part h3 { margin: 16px 0 6px; border-left: 6px solid var(--primary); padding-left: 8px; }
+        .md-dish, .received-item, .d-score, .md-ref, .tray-plate { break-inside: avoid; }
+        .x-group .tray-plate { max-width: 560px; }
+        .x-sum .heart, .received-item .heart { font-size: 16px; }
+        @media print {
+          .x-bar { display: none; }
+          .x-group { break-before: page; border-top: 0; margin-top: 0; }
+          .x-group:first-of-type { break-before: auto; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+      </style></head><body><div class="x-wrap">
+      <div class="x-bar"><b>${esc(title)}</b><span id="xprog" class="muted">讀取中…</span>
+        <button class="btn primary" id="xprint" disabled>🖨️ 列印／存成 PDF</button>
+        <span class="muted small">列印視窗的「目的地」選「另存為 PDF」就能存檔。每一組會從新的一頁開始。</span></div>
+      <div id="xbody"></div></div></body></html>`);
+    w.document.close();
+    const prog = w.document.getElementById('xprog');
+    const body = w.document.getElementById('xbody');
+    const btn = w.document.getElementById('xprint');
+    btn.onclick = () => w.print();
+
+    const out = new Array(nos.length);
+    let done = 0, failed = 0, next = 0;
+    // 一次問 3 組，避免後台太忙
+    const worker = async () => {
+      while (next < nos.length) {
+        const k = next++;
+        try {
+          out[k] = preloaded && preloaded.groupNo === nos[k] ? preloaded
+            : await API.call('groupDetail', { pw, classCode, groupNo: nos[k] });
+        } catch (err) { out[k] = { error: err.message, groupNo: nos[k] }; failed++; }
+        done++;
+        if (!w.closed) prog.textContent = `讀取中…（${done}／${nos.length} 組）`;
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (w.closed) return;
+    body.innerHTML = out.map(d => d.error
+      ? `<section class="x-group"><h2>第 ${esc(d.groupNo)} 組</h2><p class="t-status err">讀取失敗：${esc(d.error)}</p></section>`
+      : groupRecordHTML(d)).join('');
+    prog.textContent = `共 ${nos.length} 組${failed ? `，${failed} 組讀取失敗（可以關掉這頁再匯出一次）` : ''}・匯出時間 ${new Date().toLocaleString('zh-TW')}`;
+    btn.disabled = false;
+  }
+
   async function showGroup(no) {
     const wrap = document.createElement('div');
     wrap.className = 'overlay';
@@ -450,7 +530,7 @@
         : cur === 3 && d.work && !d.work.returned ? { kind: 'work', round: 0, label: '↩ 退回最終作品',
             msg: `確定要退回第 ${d.groupNo} 組的最終作品嗎？\n平板會回到結果頁，可以繼續修改，改好後再按一次「完成任務」。` }
         : null;
-      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret">${esc(rt.label)}</button>` : ''}<button class="btn" data-close>✕ 關閉</button></div></div>
+      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret">${esc(rt.label)}</button>` : ''}<button class="btn" id="exp1">📄 匯出這組</button><button class="btn" data-close>✕ 關閉</button></div></div>
         ${d.work && d.work.returned ? '<p class="note">↩ 最終作品已退回，等這組改好後重新按「完成任務」。</p>' : ''}
         <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="heart on">♥</span> ${d.received.filter(r => r.like).length} 個` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
@@ -471,6 +551,7 @@
           } catch (err) { toast(err.message); b.disabled = false; }
         };
       });
+      box.querySelector('#exp1').onclick = () => exportGroups([d.groupNo], d);
       const ret = box.querySelector('#ret');
       if (ret) ret.onclick = async () => {
         if (!confirm(rt.msg)) return;
