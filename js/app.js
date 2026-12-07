@@ -655,6 +655,7 @@
     S.rounds.push({ menu, result, reflection, time: new Date().toISOString() });
     S.reflection = { change: '', evidence: '', thoughts: '' };
     go('result');
+    syncRounds();
   }
 
   /* 結果評分：土地友善星級、營養星級分成兩張卡 */
@@ -793,6 +794,21 @@
         btn.disabled = false; btn.textContent = '完成任務';
       }
     };
+  }
+
+  /* 把每次的菜單與反思送到後台，老師後台才看得到進度（失敗不打擾學生，下次再補送） */
+  let syncing = false;
+  async function syncRounds() {
+    if (!online() || syncing || !S.rounds.length || S.syncedRounds === S.rounds.length) return;
+    syncing = true;
+    const n = S.rounds.length;
+    try {
+      const rounds = S.rounds.map(r => ({ menu: r.menu, reflection: r.reflection || null, time: r.time }));
+      await API.call('saveRounds', { classCode: S.classCode, deviceId: API.deviceId(), rounds });
+      S.syncedRounds = n; save();
+    } catch (e) { /* 下次送出菜單或重新打開時再補送 */ }
+    syncing = false;
+    if (S.syncedRounds !== S.rounds.length) setTimeout(syncRounds, 15000);
   }
 
   /* 連線上課（有後台、已加入組別） */
@@ -1071,4 +1087,5 @@
   };
 
   render();
+  syncRounds(); // 之前還沒送到後台的菜單紀錄，打開時補送
 })();

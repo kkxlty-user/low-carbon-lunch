@@ -15,6 +15,8 @@ const WORK_SHEET = '作品';
 const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4'];
 const REVIEW_SHEET = '互評';
 const REVIEW_HEAD = ['課堂代碼', '評分組', '被評組', '具體問題與建議', '喜歡', '時間'];
+const LOG_SHEET = '設計紀錄';
+const LOG_HEAD = ['課堂代碼', '組別', '更新時間', '設計次數', '每次菜單與反思'];
 const REVIEWS_PER_GROUP = 3;   // 每組評幾組（排在後面的組別，最後一組接回第一組）
 const MAX_CELL = 49000;        // 試算表一格最多 50,000 字
 // 課堂進行到哪個階段（試算表「狀態」欄顯示中文）
@@ -49,6 +51,8 @@ function route_(p) {
     case 'reviewTasks': return reviewTasks_(p);
     case 'submitReview': return withLock_(() => submitReview_(p));
     case 'received': return received_(p);
+    case 'saveRounds': return withLock_(() => saveRounds_(p));
+    case 'groupDetail': checkPw_(p); return groupDetail_(p);
     default: throw new Error('未知的動作');
   }
 }
@@ -151,6 +155,7 @@ function join_(p) {
 function listGroups_(code) {
   code = String(code || '').trim();
   const c = findClass_(code);
+  const roundsOf = roundCounts_(code);
   const submitted = new Set(cols_(sheet_(WORK_SHEET, WORK_HEAD), 2)
     .filter(r => String(r[0]) === code).map(r => Number(r[1])));
   const done = {};
@@ -166,6 +171,7 @@ function listGroups_(code) {
         groupNo: no,
         names: String(r[2]).replace(/^'/, ''),
         joinedAt: r[3] instanceof Date ? r[3].toISOString() : String(r[3]),
+        rounds: roundsOf[no] || 0,
         submitted: submitted.has(no),
         inReview,
         reviewDone: done[no] || 0,
@@ -315,4 +321,79 @@ function received_(p) {
     .filter(r => Number(r[2]) === no && c.order.indexOf(Number(r[1])) >= 0)
     .map(r => ({ text: String(r[3]).replace(/^'/, ''), like: String(r[4]) === '♥' }));
   return { ok: true, open: true, items, expected };
+}
+
+/* ---------- 設計紀錄：每次菜單與反思（老師後台查看用） ---------- */
+
+function saveRounds_(p) {
+  const code = String(p.classCode || '').trim();
+  findClass_(code);
+  const no = groupOf_(code, p.deviceId);
+  const rounds = (Array.isArray(p.rounds) ? p.rounds : []).slice(0, 10).map(r => ({
+    menu: r && r.menu || null,
+    reflection: r && r.reflection || null,
+    time: String(r && r.time || '')
+  }));
+  const text = JSON.stringify(rounds);
+  if (text.length > MAX_CELL) throw new Error('菜單紀錄太大');
+  const row = [code, no, new Date(), rounds.length, text];
+  const sh = sheet_(LOG_SHEET, LOG_HEAD);
+  const keys = cols_(sh, 2);
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
+      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+      return { ok: true, count: rounds.length };
+    }
+  }
+  sh.appendRow(row);
+  return { ok: true, count: rounds.length };
+}
+
+// 每組設計了幾次（老師名單用）
+function roundCounts_(code) {
+  const out = {};
+  cols_(sheet_(LOG_SHEET, LOG_HEAD), 4).forEach(r => {
+    if (String(r[0]) === code) out[Number(r[1])] = Number(r[3]) || 0;
+  });
+  return out;
+}
+
+function groupDetail_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  const no = Number(p.groupNo);
+  const g = rows_(sheet_(GROUP_SHEET, GROUP_HEAD)).find(r => String(r[0]) === code && Number(r[1]) === no);
+  if (!g) throw new Error('找不到這一組');
+
+  let rounds = [];
+  const log = rows_(sheet_(LOG_SHEET, LOG_HEAD)).find(r => String(r[0]) === code && Number(r[1]) === no);
+  if (log) { try { rounds = JSON.parse(String(log[4])); } catch (err) { rounds = []; } }
+
+  let work = null;
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  const keys = cols_(sh, 2);
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
+      const r = sh.getRange(i + 2, 1, 1, WORK_HEAD.length).getValues()[0];
+      let menu = null;
+      try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
+      work = { menu, images: r.slice(4, 8).map(String), time: r[2] instanceof Date ? r[2].toISOString() : String(r[2]) };
+      break;
+    }
+  }
+
+  const all = rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).filter(r => String(r[0]) === code);
+  const pick = (r, key) => ({
+    groupNo: Number(r[key]),
+    text: String(r[3]).replace(/^'/, ''),
+    like: String(r[4]) === '♥'
+  });
+  return {
+    ok: true, stage: c.stage,
+    groupNo: no, names: String(g[2]).replace(/^'/, ''),
+    rounds, work,
+    targets: targetsOf_(c.order, no),
+    given: all.filter(r => Number(r[1]) === no).map(r => pick(r, 2)),
+    received: all.filter(r => Number(r[2]) === no).map(r => pick(r, 1))
+  };
 }

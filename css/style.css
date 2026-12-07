@@ -410,3 +410,14 @@ h2 { font-size: 23px; }
   .md-grid { grid-template-columns: 1fr; }
 }
 .t-table td.prog { white-space: nowrap; }
+.t-table tr.click { cursor: pointer; }
+.t-table tr.click:hover td { background: #fff7df; }
+.t-table td.view { color: var(--primary-dark); font-weight: 700; white-space: nowrap; text-align: right; }
+.t-detail { max-width: 860px; text-align: left; }
+.t-detail .t-head h2 { margin: 0; }
+.t-detail .tab:disabled { opacity: .4; cursor: default; }
+.d-body h3 { margin: 14px 0 6px; }
+.d-score { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.d-score .good { color: var(--good, #2e7d32); }
+.d-score .bad { color: var(--bad); }
+.md-ref { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 4px 12px 8px; }

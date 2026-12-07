@@ -346,18 +346,111 @@
         if (g.reviewTotal && g.reviewDone >= g.reviewTotal) return '✅ 互評完成';
         return `🗳️ 互評 ${g.reviewDone}／${g.reviewTotal}`;
       }
-      return g.submitted ? '✅ 已送出作品' : '<span class="muted">設計中</span>';
+      if (g.submitted) return '✅ 已送出作品';
+      return g.rounds ? `✏️ 已設計 ${g.rounds} 次` : '<span class="muted">設計中</span>';
     };
     list.innerHTML = `<table class="t-table">
-      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}</tr></thead>
+      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}<th></th></tr></thead>
       <tbody>${groups.map(g => {
         const isNew = !first && !seen.has(g.groupNo);
-        return `<tr class="${isNew ? 'new' : ''}"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}</tr>`;
+        return `<tr class="click ${isNew ? 'new' : ''}" data-g="${esc(g.groupNo)}" title="查看第 ${esc(g.groupNo)} 組的菜單、反思與回饋"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}<td class="view">查看 ›</td></tr>`;
       }).join('')}</tbody>
-    </table>`;
+    </table>
+    <p class="muted small">點一下組別，可以查看每一次的菜單、反思和互評回饋。</p>`;
+    list.querySelectorAll('tr[data-g]').forEach(tr => { tr.onclick = () => showGroup(+tr.dataset.g); });
     groups.forEach(g => seen.add(g.groupNo));
   }
 
+
+  /* ---------- 點組別：查看這一組的菜單、反思、互評 ---------- */
+  const ROLES = ['主菜', '副菜', '副菜', '青菜'];
+  const ROUND_NAMES = ['第一次', '第二次', '第三次', '第四次', '第五次'];
+  const f1 = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d);
+  const multi = s => esc(s).replace(/\n/g, '<br>');
+
+  function menuHTML(menu) {
+    if (!menu || !Array.isArray(menu.dishes)) return '<p class="muted">沒有菜單資料。</p>';
+    const res = computeMenu(menu);
+    const dishes = menu.dishes.map((d, k) => `<div class="md-dish">
+        <div class="role">${ROLES[k] || ''}</div>
+        <b>${esc(d.name || '（未命名）')}</b><span class="muted">（${esc(COOK_MAP[d.cooking]?.name || '未選烹調方式')}）</span>
+        <div>${(d.items || []).map(it => { const c = CARD_MAP[it.cardId]; return c ? `${foodIcon(c)}${esc(c.name)} ${f1(gramsOf(d, it), 0)} g` : ''; }).join('、') || '<span class="muted">沒有食材</span>'}</div>
+        ${(d.spices || []).length ? `<div class="muted small">辛香料：${d.spices.map(s => { const c = CARD_MAP[s.cardId]; return c ? `${foodIcon(c)}${esc(c.name)}` : ''; }).join('、')}</div>` : ''}
+      </div>`).join('');
+    return `<div class="md-grid">${dishes}</div>
+      <div class="d-score">
+        <div>${starTag(starsFor(res.land), 'land')} 土地使用量 <b>${f1(res.land, 2)}</b> m²</div>
+        <div>${starTag(nutriStars(res), 'nutri')} ${NUTRIENTS.map(([k, l]) => `<span class="${nutrientOk(k, res[k]) ? 'good' : 'bad'}">${nutrientOk(k, res[k]) ? '✓' : '✗'}${l} ${f1(res[k])} g</span>`).join('　')}</div>
+      </div>`;
+  }
+
+  function roundHTML(r, i) {
+    const ref = r.reflection;
+    return `${r.time ? `<p class="muted small">送出時間 ${esc(timeOf(r.time))}</p>` : ''}
+      ${menuHTML(r.menu)}
+      <div class="md-ref">
+        <h3>📝 反思</h3>
+        ${i === 0 ? '<p class="muted">第一次設計不用寫反思。</p>'
+          : ref ? `<p><b>我的修改部分：</b>${multi(ref.change)}</p><p><b>看到的證據及修改理由：</b>${multi(ref.evidence)}</p><p><b>我的心得：</b>${multi(ref.thoughts)}</p>`
+          : '<p class="muted">沒有反思。</p>'}
+      </div>`;
+  }
+
+  function plateHTML(work) {
+    if (!work) return '<p class="muted">還沒按「完成任務」送出作品。</p>';
+    const m = work.menu && Array.isArray(work.menu.dishes) ? work.menu : null;
+    const cells = m ? m.dishes.map((d, k) => {
+      const img = work.images && work.images[k];
+      return `<div class="cell"><div class="pic">${img ? `<img src="${img}" alt="">` : `<div class="collage">${(d.items || []).map(it => `<span>${CARD_MAP[it.cardId] ? foodIcon(CARD_MAP[it.cardId]) : ''}</span>`).join('')}</div>`}
+        <div class="dish-label">${esc(d.name || '（未命名）')}</div></div></div>`;
+    }).join('') : '';
+    return `${work.time ? `<p class="muted small">送出時間 ${esc(timeOf(work.time))}</p>` : ''}
+      <div class="tray-plate">${cells}<div class="cell rice"><div class="pic"><div class="collage rice-emo">${foodIcon(RICE)}</div><div class="dish-label">${RICE.name}</div></div></div></div>
+      ${menuHTML(m)}`;
+  }
+
+  function reviewsHTML(list, who, emptyMsg) {
+    return list.length ? list.map(r => `<div class="received-item"><b>${who(r.groupNo)}</b>${r.like ? '　<span class="heart on">♥</span> 喜歡這份菜單' : ''}<br>${multi(r.text)}</div>`).join('')
+      : `<p class="muted">${emptyMsg}</p>`;
+  }
+
+  async function showGroup(no) {
+    const wrap = document.createElement('div');
+    wrap.className = 'overlay';
+    wrap.innerHTML = `<div class="modal t-detail" role="dialog"><p class="muted">讀取第 ${esc(no)} 組的資料中…</p></div>`;
+    document.body.appendChild(wrap);
+    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+    const box = wrap.querySelector('.modal');
+    let d;
+    try {
+      d = await API.call('groupDetail', { pw, classCode, groupNo: no });
+    } catch (err) {
+      box.innerHTML = `<p class="t-status err">${esc(err.message)}</p><div class="row-btns"><button class="btn" data-close>關閉</button></div>`;
+      if (/密碼/.test(err.message)) { close(); handleErr(err); }
+      return;
+    }
+    const rounds = Array.isArray(d.rounds) ? d.rounds : [];
+    const pending = d.targets.filter(t => !d.given.some(g => g.groupNo === t));
+    const tabs = [
+      ...[0, 1, 2].map(i => ({ label: `${ROUND_NAMES[i]}菜單`, off: !rounds[i], html: () => roundHTML(rounds[i], i) })),
+      { label: '🍱 最終作品', off: !d.work, html: () => plateHTML(d.work) },
+      { label: `給別組的回饋（${d.given.length}）`, html: () => reviewsHTML(d.given, g => `給第 ${g} 組`, '還沒有評別組。')
+          + (pending.length ? `<p class="muted small">還沒評：${pending.map(g => `第 ${g} 組`).join('、')}</p>` : '') },
+      { label: `收到的回饋（${d.received.length}）`, html: () => reviewsHTML(d.received, g => `第 ${g} 組給的`, '還沒有收到回饋。') }
+    ];
+    let cur = rounds.length ? rounds.length - 1 : 3;
+    const draw = () => {
+      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><button class="btn" data-close>✕ 關閉</button></div>
+        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? '已送出作品' : '還沒送出作品'}</p>
+        <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
+        <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>`;
+      box.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { cur = +b.dataset.t; draw(); }; });
+    };
+    draw();
+  }
   /* ---------- 開始 ---------- */
   if (!API.enabled()) renderNoBackend();
   else if (pw) renderMain();
