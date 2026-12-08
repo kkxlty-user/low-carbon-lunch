@@ -551,19 +551,20 @@
     }
     const rounds = Array.isArray(d.rounds) ? d.rounds : [];
     const pending = d.targets.filter(t => !d.given.some(g => g.groupNo === t));
+    const NR = Math.max(CONFIG.maxRounds, rounds.length);  // 菜單分頁數（目前 2 次）
     const tabs = [
-      ...[0, 1, 2].map(i => ({ label: `${ROUND_NAMES[i]}菜單`, off: !rounds[i], html: () => roundHTML(rounds[i], i) })),
+      ...Array.from({ length: NR }, (_, i) => i).map(i => ({ label: `${ROUND_NAMES[i]}菜單`, off: !rounds[i], html: () => roundHTML(rounds[i], i) })),
       { label: '🍱 最終作品', off: !d.work, html: () => plateHTML(d.work) },
       { label: `給別組的回饋（${d.given.length}）`, html: () => reviewsHTML(d.given, g => `給第 ${g} 組`, '還沒有評別組。', true)
           + (pending.length ? `<p class="muted small">還沒評：${pending.map(g => `第 ${g} 組`).join('、')}</p>` : '') },
       { label: `收到的回饋（${d.received.length}）`, html: () => reviewsHTML(d.received, g => `第 ${g} 組給的`, '還沒有收到回饋。') }
     ];
-    let cur = rounds.length ? rounds.length - 1 : 3;
+    let cur = rounds.length ? rounds.length - 1 : NR;
     const draw = () => {
       // 退回按鈕跟著分頁變：最近一次菜單 → 退回這次菜單；最終作品 → 退回作品
-      const rt = cur < 3 && cur === rounds.length - 1 ? { kind: 'round', round: cur + 1, label: `↩ 退回${ROUND_NAMES[cur]}菜單`,
+      const rt = cur < NR && cur === rounds.length - 1 ? { kind: 'round', round: cur + 1, label: `↩ 退回${ROUND_NAMES[cur]}菜單`,
             msg: `確定要退回第 ${d.groupNo} 組的${ROUND_NAMES[cur]}菜單嗎？\n這次的菜單會刪掉，平板會回到設計畫面，可以修改後重新送出。${d.work ? '\n已送出的最終作品也會一起退回。' : ''}` }
-        : cur === 3 && d.work && !d.work.returned ? { kind: 'work', round: 0, label: '↩ 退回最終作品',
+        : cur === NR && d.work && !d.work.returned ? { kind: 'work', round: 0, label: '↩ 退回最終作品',
             msg: `確定要退回第 ${d.groupNo} 組的最終作品嗎？\n平板會回到結果頁，可以繼續修改，改好後再按一次「完成任務」。` }
         : null;
       box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret">${esc(rt.label)}</button>` : ''}<button class="btn" id="exp1">📄 匯出這組</button><button class="btn" data-close>✕ 關閉</button></div></div>

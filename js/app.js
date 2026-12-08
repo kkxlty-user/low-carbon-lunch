@@ -1125,7 +1125,7 @@
     go('result');
     modal(`<div class="story-done">
         <h2>↩ 老師讓你們回去修改</h2>
-        <p>可以繼續改進菜單，或更換餐盤圖片。<br>改好後，到「我的餐盤」再按一次「完成任務」。</p>
+        <p>${S.rounds.length < CONFIG.maxRounds ? "可以繼續改進菜單，或更換餐盤圖片。" : "可以更換餐盤圖片。"}<br>改好後，到「我的餐盤」再按一次「完成任務」。</p>
         <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
       </div>`);
     return true;

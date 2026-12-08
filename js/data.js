@@ -18,7 +18,7 @@ const CONFIG = {
   mealTotal: 600,        // a：午餐食材總重量（g）
   rice: 250,             // b：白飯（熟重 g，固定）→ 熱量 457.5 kcal、碳水 102.5 g、蛋白質 7.75 g、脂肪 0.75 g、纖維 1.5 g、土地 0.28 m²
                          // 其餘 600 − 250 ＝ 350 g 由學生搭配，四道菜各 87.5 g
-  maxRounds: 3,          // 最多可設計幾次（教師可改）
+  maxRounds: 2,          // 最多可設計幾次：第一次＋第二次（教師可改）
   introVideo: '',        // 開場影片路徑；空白則用繪本情境（STORY）
   nutrientMin: { protein: 31, carb: 100, fat: 17, fiber: 7 },  // 下限：至少要達到
   nutrientMax: { fat: 26 },                                    // 上限：總脂肪（含烹調油）不可超過 26 g（脂肪合格範圍 17～26 g）
