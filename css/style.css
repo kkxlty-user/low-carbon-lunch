@@ -422,3 +422,14 @@ h2 { font-size: 23px; }
 .d-score .bad { color: var(--bad); }
 .md-ref { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 4px 12px 8px; }
 .t-table .heart, .t-detail p .heart { font-size: 17px; }
+/* 老師後台：手機版 */
+#list { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.qr-full.phone .qr svg { width: min(60vh, 80vw); }
+.qr-full.phone p { text-align: center; max-width: 480px; margin: 0; }
+@media (max-width: 640px) {
+  .t-grid > .t-qr { order: 2; }
+  .t-table th, .t-table td { padding: 8px 6px; font-size: 14px; }
+  .t-stat b { font-size: 32px; }
+  .t-head h1 { font-size: 24px; }
+  .t-head .row-btns .btn { padding: 8px 10px; font-size: 15px; }
+}

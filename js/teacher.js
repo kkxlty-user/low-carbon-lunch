@@ -8,6 +8,15 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let pw = sessionStorage.getItem(PW_KEY) || '';
   let classCode = localStorage.getItem(CLASS_KEY) || '';
+  // 用手機掃老師後台的 QR code：網址帶 ?c=課堂代碼，就接續同一堂課
+  {
+    const c = new URLSearchParams(location.search).get('c');
+    if (c) {
+      classCode = c.trim();
+      localStorage.setItem(CLASS_KEY, classCode);
+      history.replaceState(null, '', location.pathname);
+    }
+  }
   let timer = null;
   let seen = new Set();
 
@@ -80,8 +89,23 @@
         <div class="t-head"><h1>老師後台</h1><button class="linkbtn" id="logout">登出</button></div>
         <p>上課時先開一堂新的課，系統會產生 QR code，學生掃描後輸入名字就會出現在這裡。</p>
         <div class="row-btns"><button class="btn primary big" id="newClass">➕ 開始新的一堂課</button></div>
+        <hr style="border:0;border-top:2px dashed var(--line);margin:20px 0">
+        <p>已經在別台電腦或手機開好課了？輸入那堂課的課堂代碼就能接著看：</p>
+        <div class="row-btns" style="justify-content:flex-start">
+          <input id="joinCode" class="t-field" inputmode="numeric" maxlength="4" placeholder="4 位數課堂代碼" style="max-width:220px;margin:0">
+          <button class="btn" id="joinGo">接續這堂課</button>
+        </div>
       </div>`;
       bindCommon();
+      const jc = app.querySelector('#joinCode');
+      const join = () => {
+        const v = jc.value.trim();
+        if (!/^\d{4}$/.test(v)) return toast('請輸入 4 位數的課堂代碼');
+        classCode = v; localStorage.setItem(CLASS_KEY, v);
+        renderMain();
+      };
+      app.querySelector('#joinGo').onclick = join;
+      jc.onkeydown = e => { if (e.key === 'Enter') join(); };
       return;
     }
     const url = studentUrl(classCode);
@@ -89,6 +113,7 @@
         <div class="t-head">
           <h1>老師後台</h1>
           <div class="row-btns" style="margin:0">
+            <button class="btn" id="phone">📱 用手機看後台</button>
             <button class="btn" id="newClass">➕ 開始新的一堂課</button>
             <button class="linkbtn" id="logout">登出</button>
           </div>
@@ -126,6 +151,17 @@
       full.innerHTML = `<div class="qr">${qrSvg(url)}</div>
         <p class="t-code">課堂代碼 <b>${esc(classCode)}</b></p>
         <p class="muted">點一下畫面關閉</p>`;
+      full.onclick = () => full.remove();
+      document.body.appendChild(full);
+    };
+    app.querySelector('#phone').onclick = () => {
+      const turl = location.href.split(/[?#]/)[0] + `?c=${encodeURIComponent(classCode)}`;
+      const full = document.createElement('div');
+      full.className = 'qr-full phone';
+      full.innerHTML = `<h2 style="margin:0">用老師的手機掃描</h2>
+        <div class="qr">${qrSvg(turl)}</div>
+        <p>掃描後輸入老師密碼，就會看到這堂課（課堂代碼 <b>${esc(classCode)}</b>）的後台。</p>
+        <p class="muted">⚠️ 這是老師後台的 QR code，請不要投影給學生看。<br>點一下畫面關閉</p>`;
       full.onclick = () => full.remove();
       document.body.appendChild(full);
     };
