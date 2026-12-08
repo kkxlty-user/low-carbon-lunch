@@ -908,46 +908,55 @@
     if (!todo.length) return go('done');
     const t = todo[0];
     const n = targets.length - todo.length + 1;
-    const draft = (S.reviewDrafts && S.reviewDrafts[t.id]) || { text: '', like: false }; // 被老師退回的回饋：放回原本的內容
+    const draft = (S.reviewDrafts && S.reviewDrafts[t.id]) || { text: '', stars: 0 }; // 被老師退回的回饋：放回原本的內容
     app.innerHTML = `<div class="screen review">
-      <h2>🗳️ 互評投票（${n}／${targets.length}）</h2>
+      <h2>⭐ 互評評星（${n}／${targets.length}）</h2>
       ${!online() && CONFIG.testMode ? '<p class="note">測試模式：目前沒有別組的菜單，先用自己的菜單試用評價系統。</p>' : ''}
       ${t.round ? resultCardHTML(t.round, t.plate, t.title) : `<div class="review-card"><h3>${esc(t.title)}</h3><p class="muted">讀不到這組的菜單，請告訴老師。</p></div>`}
       <div class="review-form">
         <label class="field"><b>具體問題與建議</b><span class="muted">（必填，至少 ${CONFIG.reviewMinChars} 個字）引導句：${esc(REVIEW_GUIDE)}</span>
           <textarea id="rvText" rows="3">${esc(draft.text)}</textarea></label>
         <div class="review-tools"><span class="muted small" id="rvCount">0 字</span></div>
-        <label class="heart-check"><input type="checkbox" id="rvLike"${draft.like ? ' checked' : ''}><span class="heart${draft.like ? ' on' : ''}">${draft.like ? '♥' : '♡'}</span> 和小組成員討論後，我們喜歡這份菜單</label>
+        <div class="star-pick"><b>和小組成員討論後，給這份菜單幾顆星？</b> <span class="muted">（必選）</span>
+          <div class="star-row">${[1, 2, 3, 4, 5].map(i => `<button type="button" class="star-btn" data-s="${i}" aria-label="${i} 顆星">★</button>`).join('')}<span class="star-num" id="rvStarNum"></span></div>
+        </div>
         <div class="row-btns"><button class="btn primary big" id="rvSend">送出評價</button></div>
       </div>
     </div>`;
     const ta = app.querySelector('#rvText');
     const cnt = app.querySelector('#rvCount');
-    const like = app.querySelector('#rvLike');
-    const heart = app.querySelector('.heart');
+    let stars = draft.stars || 0;
+    const starBtns = app.querySelectorAll('.star-btn');
+    const starNum = app.querySelector('#rvStarNum');
+    const paintStars = () => {
+      starBtns.forEach(b => b.classList.toggle('on', +b.dataset.s <= stars));
+      starNum.textContent = stars ? `${stars} 顆星` : '';
+    };
+    starBtns.forEach(b => { b.onclick = () => { stars = +b.dataset.s; paintStars(); }; });
+    paintStars();
     const send = app.querySelector('#rvSend');
     const chars = s => s.replace(/\s/g, '').length;
     ta.oninput = () => { cnt.textContent = `${chars(ta.value)} 字`; };
     ta.oninput(); // 放回原本內容時，字數也要顯示
-    like.onchange = () => { heart.textContent = like.checked ? '♥' : '♡'; heart.classList.toggle('on', like.checked); };
     send.onclick = async () => {
       const text = ta.value.trim();
       if (chars(text) < CONFIG.reviewMinChars) return toast(`建議至少要寫 ${CONFIG.reviewMinChars} 個字喔`);
       if (!checkWords([['具體問題與建議', text]])) return;
+      if (!stars) return toast('請和組員討論後，選擇 1～5 顆星');
       if (online()) {
         send.disabled = true; send.textContent = '送出中…';
         try {
-          await API.call('submitReview', { classCode: S.classCode, deviceId: API.deviceId(), target: t.id, text, like: like.checked });
+          await API.call('submitReview', { classCode: S.classCode, deviceId: API.deviceId(), target: t.id, text, stars });
         } catch (err) {
           toast(err.message);
           send.disabled = false; send.textContent = '送出評價';
           return;
         }
       }
-      S.reviews.push({ target: t.id, text, like: like.checked, time: new Date().toISOString() });
+      S.reviews.push({ target: t.id, text, stars, time: new Date().toISOString() });
       if (S.reviewDrafts) delete S.reviewDrafts[t.id];
       // 測試模式：評自己＝自己收到的建議
-      if (t.id === 'self') S.received = [{ text, like: like.checked }];
+      if (t.id === 'self') S.received = [{ text, stars }];
       save();
       if (todo.length <= 1) { toast('評價都送出了！'); go('done'); } else { toast('已送出，換下一組'); render(); }
     };
@@ -963,7 +972,7 @@
       S.reviewTasks = r.targets || [];
       // 之前在這台或別台平板評過的，算已完成
       const ids = reviewedIds();
-      (r.done || []).forEach(g => { if (!ids.has(g)) S.reviews.push({ target: g, text: '', like: false }); });
+      (r.done || []).forEach(g => { if (!ids.has(g)) S.reviews.push({ target: g, text: '', stars: 0 }); });
       save();
       if (S.reviewLate || reviewsFinished()) return render();
       go('review'); showRules('開始評分');
@@ -990,7 +999,7 @@
           ${CONFIG.testMode ? '<p class="muted small">（測試模式：這是你剛剛評自己的內容）</p>' : ''}
         </div>`
         : CONFIG.testMode ? '<div class="row-btns"><button class="btn primary big" id="vote">🗳️ 我要評分（測試）</button></div>'
-        : '<p class="note">互評投票會在老師開放後進行。</p>';
+        : '<p class="note">互評評星會在老師開放後進行。</p>';
     } else if (!S.submitted) {
       body = '<p class="note">作品還沒送出。請回到我的餐盤，按「完成任務」送出作品。</p>';
     } else if (S.reviewLate) {
@@ -1109,7 +1118,7 @@
       if (!S.reviews.some(x => x.target === target)) { save(); return false; }
       const old = S.reviews.find(x => x.target === target) || {};
       S.reviewDrafts = S.reviewDrafts || {};
-      S.reviewDrafts[target] = { text: old.text || ret.text || '', like: old.text ? !!old.like : !!ret.like };
+      S.reviewDrafts[target] = { text: old.text || ret.text || '', stars: (old.text ? old.stars : ret.stars) || 0 };
       S.reviews = S.reviews.filter(x => x.target !== target);
       // 有分派資料就直接回互評畫面重寫；沒有就回任務完成頁，按「開始互評」重新讀取
       go(S.reviewTasks && S.reviewTasks.some(t => t.groupNo === target) ? 'review' : 'done');

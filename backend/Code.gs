@@ -16,7 +16,7 @@ const WORK_SHEET = '作品';
 const WORK_HEAD = ['課堂代碼', '組別', '送出時間', '菜單', '圖片1', '圖片2', '圖片3', '圖片4', '退回'];
 const RETURN_COL = 9;          // 作品表「退回」欄：老師按退回重做時填「退回」，學生重新送出就清空
 const REVIEW_SHEET = '互評';
-const REVIEW_HEAD = ['課堂代碼', '評分組', '被評組', '具體問題與建議', '喜歡', '時間'];
+const REVIEW_HEAD = ['課堂代碼', '評分組', '被評組', '具體問題與建議', '星等', '時間'];
 const LOG_SHEET = '設計紀錄';
 const LOG_HEAD = ['課堂代碼', '組別', '更新時間', '設計次數', '每次菜單與反思'];
 const REVIEWS_PER_GROUP = 3;   // 每組評幾組（排在後面的組別，最後一組接回第一組）
@@ -163,11 +163,12 @@ function listGroups_(code) {
   const roundsOf = roundCounts_(code);
   const st = workStatus_(code);
   const submitted = new Set(Object.keys(st).filter(g => st[g] === 'ok').map(Number));
-  const done = {}, hearts = {};
+  const done = {}, starSum = {}, starCnt = {};
   rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).forEach(r => {
     if (String(r[0]) !== code) return;
     done[Number(r[1])] = (done[Number(r[1])] || 0) + 1;
-    if (String(r[4]) === '♥') hearts[Number(r[2])] = (hearts[Number(r[2])] || 0) + 1;
+    const s = starsOf_(r[4]), t = Number(r[2]);
+    if (s) { starSum[t] = (starSum[t] || 0) + s; starCnt[t] = (starCnt[t] || 0) + 1; }
   });
   const groups = rows_(sheet_(GROUP_SHEET, GROUP_HEAD))
     .filter(r => String(r[0]) === code)
@@ -183,7 +184,8 @@ function listGroups_(code) {
         returned: st[no] === 'returned',
         inReview,
         reviewDone: done[no] || 0,
-        hearts: hearts[no] || 0,
+        starCount: starCnt[no] || 0,
+        starAvg: starCnt[no] ? Math.round(starSum[no] / starCnt[no] * 10) / 10 : 0,
         reviewTotal: inReview ? targetsOf_(c.order, no).length : 0
       };
     })
@@ -284,6 +286,12 @@ function reviewTasks_(p) {
   };
 }
 
+// 星等：1～5；舊資料的 ♥ 當作 0（沒有星等）
+function starsOf_(v) {
+  const n = Number(v);
+  return n >= 1 && n <= 5 ? n : 0;
+}
+
 function submitReview_(p) {
   const code = String(p.classCode || '').trim();
   const c = findClass_(code);
@@ -294,7 +302,9 @@ function submitReview_(p) {
   if (targets.indexOf(target) < 0) throw new Error('這一組不是你們要評的組別');
   const text = String(p.text || '').trim().slice(0, 500);
   if (!text) throw new Error('請寫下建議');
-  const row = [code, no, target, safe_(text), p.like ? '♥' : '', new Date()];
+  const stars = Math.round(Number(p.stars));
+  if (!(stars >= 1 && stars <= 5)) throw new Error('請選擇 1～5 顆星');
+  const row = [code, no, target, safe_(text), stars, new Date()];
   const sh = sheet_(REVIEW_SHEET, REVIEW_HEAD);
   const all = rows_(sh);
   let found = false;
@@ -393,7 +403,7 @@ function groupDetail_(p) {
   const pick = (r, key) => ({
     groupNo: Number(r[key]),
     text: String(r[3]).replace(/^'/, ''),
-    like: String(r[4]) === '♥'
+    stars: starsOf_(r[4])
   });
   return {
     ok: true, stage: c.stage,
@@ -456,7 +466,7 @@ function returnGroup_(p) {
     rsh.deleteRow(ri + 2);
     if (!String(gsh.getRange(1, RETURN_REQ_COL).getValue())) gsh.getRange(1, RETURN_REQ_COL).setValue(GROUP_HEAD[RETURN_REQ_COL - 1]);
     // 原本寫的內容一起記下來，學生重寫時會放回輸入框
-    gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, target, text: String(old[3]).replace(/^'/, ''), like: String(old[4]) === '♥' }));
+    gsh.getRange(gi + 2, RETURN_REQ_COL).setValue(JSON.stringify({ id: Date.now(), kind, target, text: String(old[3]).replace(/^'/, ''), stars: starsOf_(old[4]) }));
     return { ok: true, kind, target };
   }
 

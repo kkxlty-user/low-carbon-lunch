@@ -433,3 +433,11 @@ h2 { font-size: 23px; }
   .t-head h1 { font-size: 24px; }
   .t-head .row-btns .btn { padding: 8px 10px; font-size: 15px; }
 }
+/* 互評評星 */
+.star-pick { margin-top: 12px; }
+.star-row { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.star-btn { font-size: 40px; line-height: 1; padding: 2px 4px; border: 0; background: none; color: #d9cfb4; cursor: pointer; }
+.star-btn.on { color: #f2b01e; }
+.star-num { margin-left: 10px; font-size: 18px; font-weight: 700; color: var(--primary-dark); }
+.stars-sm { color: #f2b01e; letter-spacing: 1px; white-space: nowrap; }
+.stars-sm i { color: #d9cfb4; font-style: normal; }
