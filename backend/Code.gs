@@ -49,11 +49,11 @@ function route_(p) {
     case 'setStage': checkPw_(p); return withLock_(() => setStage_(p));
     case 'classStatus': { const c = findClass_(p.classCode); return { ok: true, stage: c.stage, round2: c.round2 }; }
     case 'openRound2': checkPw_(p); return withLock_(() => openRound2_(p));
-    case 'join': return withLock_(() => join_(p));
+    case 'join': return join_(p);  // 檢查在排隊外做，只有分配組別時排隊
     case 'startReview': checkPw_(p); return withLock_(() => startReview_(p));
     case 'submitWork': return submitWork_(p);  // 只有找列號時排隊，照片在排隊外寫入
     case 'reviewTasks': return reviewTasks_(p);
-    case 'submitReview': return withLock_(() => submitReview_(p));
+    case 'submitReview': return submitReview_(p);  // 檢查在排隊外做，只有寫入那一列時排隊
     case 'received': return received_(p);
     case 'saveRounds': return saveRounds_(p);  // 只有找列號時排隊
     case 'groupDetail': checkPw_(p); return groupDetail_(p);
@@ -72,7 +72,7 @@ function checkPw_(p) {
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);  // 很多組同時送出時要排隊，最多等 30 秒
+  lock.waitLock(60000);  // 很多組同時送出時要排隊，最多等 60 秒（平板會等 90 秒）
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
@@ -170,21 +170,24 @@ function join_(p) {
   if (!classExists_(code)) throw new Error('找不到這個課堂代碼，請再掃一次 QR code');
 
   const sh = sheet_(GROUP_SHEET, GROUP_HEAD);
-  const all = rows_(sh);
-  let max = 0;
-  for (let i = 0; i < all.length; i++) {
-    const r = all[i];
-    if (String(r[0]) !== code) continue;
-    max = Math.max(max, Number(r[1]) || 0);
-    // 同一台平板重新進入：沿用原本的組別，只更新名字
-    if (device && String(r[4]) === device) {
-      sh.getRange(i + 2, 3).setValue(safe_(names.join('、')));
-      return { ok: true, groupNo: Number(r[1]) };
+  // 排隊：組別號碼要一組一組發，才不會兩組拿到同一號
+  return withLock_(() => {
+    const all = cols_(sh, 5);
+    let max = 0;
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      if (String(r[0]) !== code) continue;
+      max = Math.max(max, Number(r[1]) || 0);
+      // 同一台平板重新進入：沿用原本的組別，只更新名字
+      if (device && String(r[4]) === device) {
+        sh.getRange(i + 2, 3).setValue(safe_(names.join('、')));
+        return { ok: true, groupNo: Number(r[1]) };
+      }
     }
-  }
-  const no = max + 1;
-  sh.appendRow([code, no, safe_(names.join('、')), new Date(), device]);
-  return { ok: true, groupNo: no };
+    const no = max + 1;
+    sh.appendRow([code, no, safe_(names.join('、')), new Date(), device]);
+    return { ok: true, groupNo: no };
+  });
 }
 
 function listGroups_(code) {
@@ -336,17 +339,18 @@ function submitReview_(p) {
   if (!(stars >= 1 && stars <= 5)) throw new Error('請選擇 1～5 顆星');
   const row = [code, no, target, safe_(text), stars, new Date()];
   const sh = sheet_(REVIEW_SHEET, REVIEW_HEAD);
-  const all = rows_(sh);
-  let found = false;
-  for (let i = 0; i < all.length; i++) {
-    const r = all[i];
-    if (String(r[0]) === code && Number(r[1]) === no && Number(r[2]) === target) {
-      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-      found = true;
-      break;
+  // 排隊時只讀前三欄找有沒有寫過，再寫入這一列（越短越好，別組不用等太久）
+  const found = withLock_(() => {
+    const keys = cols_(sh, 3);
+    for (let i = 0; i < keys.length; i++) {
+      if (String(keys[i][0]) === code && Number(keys[i][1]) === no && Number(keys[i][2]) === target) {
+        sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+        return true;
+      }
     }
-  }
-  if (!found) sh.appendRow(row);
+    sh.appendRow(row);
+    return false;
+  });
   const done = new Set(myReviews_(code, no).map(r => Number(r[2])));
   if (!found) done.add(target);
   return { ok: true, done: targets.filter(g => done.has(g)).length, total: targets.length };
