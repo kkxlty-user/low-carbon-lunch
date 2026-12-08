@@ -547,6 +547,7 @@
     const id = el.dataset.id;
     const sx = e.clientX, sy = e.clientY;
     let ghost = null, moved = false, over = null;
+    let lx = sx, ly = sy, raf = 0;  // 手指最後的位置；拖到畫面上下邊緣時自動捲動
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
     const setOver = dish => {
       if (over === dish) return;
@@ -562,13 +563,35 @@
         document.body.appendChild(ghost);
       }
       if (moved) {
-        ghost.style.left = ev.clientX + 'px';
-        ghost.style.top = ev.clientY + 'px';
-        const t = document.elementFromPoint(ev.clientX, ev.clientY);
-        setOver(t && t.closest('.dish'));
+        lx = ev.clientX; ly = ev.clientY;
+        ghost.style.left = lx + 'px';
+        ghost.style.top = ly + 'px';
+        hit();
+        if (!raf) raf = setTimeout(autoScroll, 16);
+      }
+    };
+    const hit = () => {
+      const t = document.elementFromPoint(lx, ly);
+      setOver(t && t.closest('.dish'));
+    };
+    // 靠近畫面最上面（或最下面）時，頁面跟著捲動，越靠邊捲越快
+    const EDGE = 110;
+    const autoScroll = () => {
+      raf = 0;
+      if (!moved || !ghost) return;
+      const h = window.innerHeight;
+      let dy = 0;
+      if (ly < EDGE) dy = -Math.ceil((EDGE - ly) / EDGE * 20);
+      else if (ly > h - EDGE) dy = Math.ceil((ly - (h - EDGE)) / EDGE * 20);
+      if (dy) {
+        const before = window.scrollY;
+        window.scrollBy(0, dy);
+        if (window.scrollY !== before) hit();
+        raf = setTimeout(autoScroll, 16);
       }
     };
     const end = ev => {
+      clearTimeout(raf); raf = 0;
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', end);
       el.removeEventListener('pointercancel', end);
