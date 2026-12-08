@@ -58,6 +58,7 @@ function route_(p) {
     case 'returnWork': checkPw_(p); return withLock_(() => returnGroup_(Object.assign({}, p, { kind: 'work' })));
     case 'returnGroup': checkPw_(p); return withLock_(() => returnGroup_(p));
     case 'myStatus': return myStatus_(p);
+    case 'restore': return withLock_(() => restore_(p));
     default: throw new Error('未知的動作');
   }
 }
@@ -382,22 +383,9 @@ function groupDetail_(p) {
   const g = rows_(sheet_(GROUP_SHEET, GROUP_HEAD)).find(r => String(r[0]) === code && Number(r[1]) === no);
   if (!g) throw new Error('找不到這一組');
 
-  let rounds = [];
-  const log = rows_(sheet_(LOG_SHEET, LOG_HEAD)).find(r => String(r[0]) === code && Number(r[1]) === no);
-  if (log) { try { rounds = JSON.parse(String(log[4])); } catch (err) { rounds = []; } }
+  const rounds = roundsOf_(code, no);
 
-  let work = null;
-  const sh = sheet_(WORK_SHEET, WORK_HEAD);
-  const keys = cols_(sh, 2);
-  for (let i = 0; i < keys.length; i++) {
-    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
-      const r = sh.getRange(i + 2, 1, 1, WORK_HEAD.length).getValues()[0];
-      let menu = null;
-      try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
-      work = { menu, images: r.slice(4, 8).map(String), returned: String(r[8] || '') !== '', time: r[2] instanceof Date ? r[2].toISOString() : String(r[2]) };
-      break;
-    }
-  }
+  const work = workOf_(code, no);
 
   const all = rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).filter(r => String(r[0]) === code);
   const pick = (r, key) => ({
@@ -408,6 +396,7 @@ function groupDetail_(p) {
   return {
     ok: true, stage: c.stage,
     groupNo: no, names: String(g[2]).replace(/^'/, ''),
+    restoreCode: restoreCode_(code, no),
     rounds, work,
     targets: targetsOf_(c.order, no),
     given: all.filter(r => Number(r[1]) === no).map(r => pick(r, 2)),
@@ -493,4 +482,67 @@ function myStatus_(p) {
   let ret = null;
   try { ret = g[RETURN_REQ_COL - 1] ? JSON.parse(String(g[RETURN_REQ_COL - 1])) : null; } catch (err) { ret = null; }
   return { ok: true, stage: c.stage, work: workStatus_(code)[Number(g[1])] || '', ret };
+}
+
+/* ---------- 讀單一組的資料（只讀那一列，不整張表讀，避免越來越慢） ---------- */
+
+// 找到 (課堂, 組別) 在表裡的列號；只讀前兩欄
+function rowOf_(sh, code, no) {
+  const keys = cols_(sh, 2);
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) return i + 2;
+  }
+  return 0;
+}
+
+function roundsOf_(code, no) {
+  const sh = sheet_(LOG_SHEET, LOG_HEAD);
+  const row = rowOf_(sh, code, no);
+  if (!row) return [];
+  try { return JSON.parse(String(sh.getRange(row, 5).getValue())); } catch (err) { return []; }
+}
+
+function workOf_(code, no) {
+  const sh = sheet_(WORK_SHEET, WORK_HEAD);
+  const row = rowOf_(sh, code, no);
+  if (!row) return null;
+  const r = sh.getRange(row, 1, 1, WORK_HEAD.length).getValues()[0];
+  let menu = null;
+  try { menu = JSON.parse(String(r[3])); } catch (err) { menu = null; }
+  return { menu, images: r.slice(4, 8).map(String), returned: String(r[8] || '') !== '', time: r[2] instanceof Date ? r[2].toISOString() : String(r[2]) };
+}
+
+/* ---------- 接回進度：學生不小心關掉或清掉網頁時，用老師給的代碼回到原本進度 ---------- */
+
+// 每組固定的 4 位數代碼（由老師密碼、課堂代碼、組別算出來，不用另外存）
+function restoreCode_(code, no) {
+  const s = TEACHER_PASSWORD + '|' + code + '|' + no;
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000003;
+  return String(1000 + h % 9000);
+}
+
+function restore_(p) {
+  const code = String(p.classCode || '').trim();
+  const c = findClass_(code);
+  const no = Number(p.groupNo);
+  const device = String(p.deviceId || '').slice(0, 40);
+  if (!device) throw new Error('缺少裝置代碼');
+  if (String(p.code || '').trim() !== restoreCode_(code, no)) throw new Error('組別或代碼不對，請再跟老師確認');
+  const sh = sheet_(GROUP_SHEET, GROUP_HEAD);
+  const all = rows_(sh);
+  const i = all.findIndex(r => String(r[0]) === code && Number(r[1]) === no);
+  if (i < 0) throw new Error('找不到這一組');
+  // 換成這台平板；原本的平板之後就不能再送出這一組的資料
+  sh.getRange(i + 2, 5).setValue(device);
+  let ret = null;
+  try { ret = all[i][RETURN_REQ_COL - 1] ? JSON.parse(String(all[i][RETURN_REQ_COL - 1])) : null; } catch (err) { ret = null; }
+  const given = myReviews_(code, no).map(r => ({ target: Number(r[2]), text: String(r[3]).replace(/^'/, ''), stars: starsOf_(r[4]) }));
+  return {
+    ok: true, stage: c.stage, groupNo: no,
+    names: String(all[i][2]).replace(/^'/, ''),
+    rounds: roundsOf_(code, no),
+    work: workOf_(code, no),
+    given, ret
+  };
 }

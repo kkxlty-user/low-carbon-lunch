@@ -540,24 +540,37 @@
     btn.disabled = false;
   }
 
+  const detailCache = {};  // 看過的組別資料，下次打開先顯示
   async function showGroup(no) {
     const wrap = document.createElement('div');
     wrap.className = 'overlay';
-    wrap.innerHTML = `<div class="modal t-detail" role="dialog"><p class="muted">讀取第 ${esc(no)} 組的資料中…</p></div>`;
+    wrap.innerHTML = `<div class="modal t-detail" role="dialog"><p class="muted">讀取第 ${esc(no)} 組的資料中…<span id="sec"></span></p><p class="muted small">有照片的組別資料比較大，通常要等幾秒，請稍候。</p></div>`;
     document.body.appendChild(wrap);
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
     const box = wrap.querySelector('.modal');
-    let d;
+    // 讀取中顯示秒數，比較不會緊張
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+      const s = box.querySelector('#sec');
+      if (s) s.textContent = `（${Math.round((Date.now() - t0) / 1000)} 秒）`; else clearInterval(tick);
+    }, 1000);
+    let cur = null;
+    // 看過的組別：先顯示上次讀到的內容，同時在背景更新
+    if (detailCache[no]) paint(detailCache[no], true);
     try {
-      d = await API.call('groupDetail', { pw, classCode, groupNo: no });
+      const fresh = await API.call('groupDetail', { pw, classCode, groupNo: no });
+      detailCache[no] = fresh;
+      if (wrap.isConnected) paint(fresh, false);
     } catch (err) {
-      box.innerHTML = `<p class="t-status err">${esc(err.message)}</p><div class="row-btns"><button class="btn" data-close>關閉</button></div>`;
       if (/密碼/.test(err.message)) { close(); handleErr(err); }
-      return;
-    }
+      else if (detailCache[no]) { const n = box.querySelector('#stale'); if (n) n.textContent = `更新失敗（${err.message}），目前顯示的是上次讀到的內容。`; }
+      else box.innerHTML = `<p class="t-status err">${esc(err.message)}</p><div class="row-btns"><button class="btn" data-close>關閉</button></div>`;
+    } finally { clearInterval(tick); }
+
+    function paint(d, stale) {
     const rounds = Array.isArray(d.rounds) ? d.rounds : [];
     const pending = d.targets.filter(t => !d.given.some(g => g.groupNo === t));
     const NR = Math.max(CONFIG.maxRounds, rounds.length);  // 菜單分頁數（目前 2 次）
@@ -568,7 +581,7 @@
           + (pending.length ? `<p class="muted small">還沒評：${pending.map(g => `第 ${g} 組`).join('、')}</p>` : '') },
       { label: `收到的回饋（${d.received.length}）`, html: () => reviewsHTML(d.received, g => `第 ${g} 組給的`, '還沒有收到回饋。') }
     ];
-    let cur = rounds.length ? rounds.length - 1 : NR;
+    if (cur === null || cur >= tabs.length) cur = rounds.length ? rounds.length - 1 : NR;
     const draw = () => {
       // 退回按鈕跟著分頁變：最近一次菜單 → 退回這次菜單；最終作品 → 退回作品
       const rt = cur < NR && cur === rounds.length - 1 ? { kind: 'round', round: cur + 1, label: `↩ 退回${ROUND_NAMES[cur]}菜單`,
@@ -576,7 +589,9 @@
         : cur === NR && d.work && !d.work.returned ? { kind: 'work', round: 0, label: '↩ 退回最終作品',
             msg: `確定要退回第 ${d.groupNo} 組的最終作品嗎？\n平板會回到結果頁，可以繼續修改，改好後再按一次「完成任務」。` }
         : null;
-      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret">${esc(rt.label)}</button>` : ''}<button class="btn" id="exp1">📄 匯出這組</button><button class="btn" data-close>✕ 關閉</button></div></div>
+      box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret"${stale ? ' disabled' : ''}>${esc(rt.label)}</button>` : ''}<button class="btn" id="exp1">📄 匯出這組</button><button class="btn" data-close>✕ 關閉</button></div></div>
+        ${stale ? '<p class="note" id="stale">先顯示上次讀到的內容，正在更新最新資料…</p>' : ''}
+        <p class="restore-code">🔑 接回進度代碼：<b>${esc(d.restoreCode || '—')}</b> <span class="muted small">（平板資料不見時，學生在登入畫面按「接回原本的進度」，輸入第 ${esc(d.groupNo)} 組和這個代碼）</span></p>
         ${d.work && d.work.returned ? '<p class="note">↩ 最終作品已退回，等這組改好後重新按「完成任務」。</p>' : ''}
         <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="star-total">★ ${starTotalOf(d.received)}</span> 顆星（${d.received.length} 則）` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
@@ -593,10 +608,12 @@
             alert(`已退回。
 請第 ${d.groupNo} 組學生把網頁重新整理一次，平板就會回去重寫。`);
             close();
+            delete detailCache[d.groupNo];
             showGroup(d.groupNo);
           } catch (err) { toast(err.message); b.disabled = false; }
         };
       });
+      if (stale) box.querySelectorAll('[data-rr]').forEach(b => { b.disabled = true; }); // 舊資料先不給退回
       box.querySelector('#exp1').onclick = () => exportGroups([d.groupNo], d);
       const ret = box.querySelector('#ret');
       if (ret) ret.onclick = async () => {
@@ -607,11 +624,13 @@
           alert(`已退回第 ${d.groupNo} 組。
 請這組學生把網頁重新整理一次，平板就會回去修改。`);
           close();
+          delete detailCache[d.groupNo];
           showGroup(d.groupNo);
         } catch (err) { toast(err.message); ret.disabled = false; }
       };
     };
     draw();
+    }
   }
   /* ---------- 開始 ---------- */
   if (!API.enabled()) renderNoBackend();

@@ -442,3 +442,7 @@ h2 { font-size: 23px; }
 .stars-sm { color: #f2b01e; letter-spacing: 1px; white-space: nowrap; }
 .stars-sm i { color: #d9cfb4; font-style: normal; }
 .star-total { color: #e09a00; font-weight: 700; white-space: nowrap; }
+.restore-code { margin: 6px 0; background: #fff7df; border: 2px dashed #e8c96a; border-radius: 12px; padding: 6px 12px; }
+.restore-code b { font-size: 22px; letter-spacing: .12em; color: var(--primary-dark); }
+.restore-link { display: block; margin: 14px auto 0; font-size: 15px; }
+.restore-box { text-align: center; max-width: 420px; }

@@ -154,8 +154,10 @@
         <p class="muted">請輸入組員名稱（1～3 人）</p>
         ${[0, 1, 2].map(i => `<input class="name-in" data-i="${i}" maxlength="10" placeholder="組員 ${i + 1}${i ? '（可不填）' : ''}" value="${esc(S.names[i])}">`).join('')}
         <button class="btn primary big" id="enter">進入</button>
+        ${online ? '<button class="linkbtn restore-link" id="restore">🔑 已經加入過、資料不見了？接回原本的進度</button>' : ''}
       </div>
     </div>`;
+    if (online) app.querySelector('#restore').onclick = () => restoreDialog();
     // 學生輸入名字時，先在背景下載情境前兩張圖
     if (!online) STORY.slice(0, 2).forEach(p => { new Image().src = p.img; }); // 連線上課時情境由老師投影，平板不用下載
     const enter = app.querySelector('#enter');
@@ -182,6 +184,61 @@
         enter.disabled = false; enter.textContent = '進入';
       }
     };
+  }
+
+  /* ---------- 接回進度：平板資料不見時，輸入組別和老師給的代碼，從後台拿回原本的菜單、作品和回饋 ---------- */
+  function restoreDialog() {
+    modal(`<div class="restore-box">
+        <h2>🔑 接回原本的進度</h2>
+        <p class="muted">請老師在後台點你們的組別，告訴你們「接回進度代碼」。</p>
+        ${S.classCode ? `<p>課堂代碼：<b>${esc(S.classCode)}</b></p>` : '<input class="name-in" id="rsClass" inputmode="numeric" maxlength="4" placeholder="課堂代碼（4 位數字）">'}
+        <input class="name-in" id="rsGroup" inputmode="numeric" maxlength="2" placeholder="我們是第幾組（數字）">
+        <input class="name-in" id="rsCode" inputmode="numeric" maxlength="4" placeholder="接回進度代碼（4 位數字）">
+        <div class="row-btns"><button class="btn" data-close>取消</button><button class="btn primary" id="rsGo">接回進度</button></div>
+      </div>`, (m, close) => {
+      const go2 = m.querySelector('#rsGo');
+      go2.onclick = async () => {
+        const classCode = S.classCode || m.querySelector('#rsClass').value.trim();
+        const groupNo = Number(m.querySelector('#rsGroup').value.trim());
+        const code = m.querySelector('#rsCode').value.trim();
+        if (!/^\d{4}$/.test(classCode)) return toast('請輸入 4 位數字的課堂代碼');
+        if (!(groupNo >= 1)) return toast('請輸入組別號碼');
+        if (!/^\d{4}$/.test(code)) return toast('請輸入 4 位數字的接回進度代碼');
+        go2.disabled = true; go2.textContent = '讀取中…';
+        try {
+          const r = await API.call('restore', { classCode, groupNo, code, deviceId: API.deviceId() });
+          applyRestore(classCode, r);
+          close();
+          toast(`已接回第 ${r.groupNo} 組的進度！`);
+          render();
+        } catch (e) {
+          toast(e.message);
+          go2.disabled = false; go2.textContent = '接回進度';
+        }
+      };
+    });
+  }
+
+  function applyRestore(classCode, r) {
+    const s = newState();
+    s.classCode = classCode;
+    s.groupNo = r.groupNo;
+    const names = String(r.names || '').split('、').map(x => x.trim()).filter(Boolean).slice(0, 3);
+    s.names = [0, 1, 2].map(i => names[i] || '');
+    s.introSeen = true;
+    s.rounds = (r.rounds || []).filter(x => x && x.menu).map(x => ({ menu: x.menu, result: computeMenu(x.menu), reflection: x.reflection || null, time: x.time || '' }));
+    const last = s.rounds[s.rounds.length - 1];
+    if (last) s.draft = clone(last.menu);
+    if (r.work) s.plate = [0, 1, 2, 3].map(k => (r.work.images || [])[k] || null);
+    s.submitted = !!(r.work && !r.work.returned);
+    s.reviews = (r.given || []).map(g => ({ target: g.target, text: g.text, stars: g.stars, time: '' }));
+    if (r.ret && r.ret.id) {
+      s.retHandled = r.ret.id;  // 老師之前的退回已經反映在後台資料裡，不用再做一次
+      if (r.ret.kind === 'review') s.reviewDrafts = { [r.ret.target]: { text: r.ret.text || '', stars: r.ret.stars || 0 } };
+    }
+    s.phase = r.stage === 'intro' ? 'wait' : s.submitted ? 'done' : s.rounds.length ? 'result' : 'design';
+    S = s;
+    save();
   }
 
   /* ---------- 等老師播放情境：學生平板顯示「請看大螢幕」 ---------- */
