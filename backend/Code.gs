@@ -333,7 +333,8 @@ function received_(p) {
   const mine = targetsOf_(c.order, no);
   const all = rows_(sheet_(REVIEW_SHEET, REVIEW_HEAD)).filter(r => String(r[0]) === code);
   const doneSet = new Set(all.filter(r => Number(r[1]) === no).map(r => Number(r[2])));
-  if (mine.some(g => !doneSet.has(g))) return { ok: true, open: true, locked: true, items: [] };
+  const pending = mine.filter(g => !doneSet.has(g));
+  if (pending.length) return { ok: true, open: true, locked: true, pending, items: [] };
   const expected = c.order.filter(g => targetsOf_(c.order, g).indexOf(no) >= 0).length;
   const items = all
     .filter(r => Number(r[2]) === no && c.order.indexOf(Number(r[1])) >= 0)
