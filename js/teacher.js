@@ -171,13 +171,14 @@
     };
     seen = new Set();
     lastGroups = [];
-    stage = '';
+    stage = ''; round2 = false;
     renderStage();
     refresh();
   }
 
   /* ---------- 課堂流程：播放情境 → 讓學生開始設計 ---------- */
   let stage = '';
+  let round2 = false;  // 已開放第二次設計
   function renderStage() {
     const box = app.querySelector('#stage');
     if (!box) return;
@@ -191,11 +192,17 @@
     } else if (stage === 'design') {
       box.innerHTML = `<h2>🍱 學生正在設計菜單</h2>
         <p class="muted">已送出作品 <b id="subCount">${subCountText()}</b>。各組按「完成任務」就會送出作品，之後再按「開始互評」。</p>
+        <div class="r2-box">${round2
+            ? '<p>✅ 已開放第二次設計。<span class="muted">完成第一次的組別可以開始改進菜單。</span></p>'
+            : `<p>第一次菜單完成 <b id="r1Count">${r1CountText()}</b>。完成的組別正在等老師開放第二次設計。</p>
+               <div class="row-btns" style="justify-content:flex-start;margin:6px 0 0"><button class="btn primary" id="openR2">▶ 開放第二次設計</button></div>`}</div>
         <div class="row-btns" style="justify-content:flex-start">
           <button class="btn" id="play">▶ 再播一次情境</button>
-          <button class="btn primary big" id="startReview">開始互評 ➜</button>
+          <button class="btn ${round2 ? "primary" : ""} big" id="startReview">開始互評 ➜</button>
         </div>`;
       box.querySelector('#startReview').onclick = e => startReview(e.currentTarget);
+      const o2 = box.querySelector('#openR2');
+      if (o2) o2.onclick = e => openRound2(e.currentTarget);
     } else {
       box.innerHTML = `<h2>🗳️ 互評中</h2>
         <p class="muted">每組評排在後面的 3 組（最後一組接回第一組）。自己評完，才看得到別組給的建議。互評完成 <b id="subCount">${subCountText()}</b>。</p>
@@ -213,6 +220,25 @@
       return `${inR.filter(g => g.reviewDone >= g.reviewTotal).length}／${inR.length} 組`;
     }
     return `${lastGroups.filter(g => g.submitted).length}／${lastGroups.length} 組`;
+  }
+
+  function r1CountText() {
+    return `${lastGroups.filter(g => g.rounds >= 1).length}／${lastGroups.length} 組`;
+  }
+  async function openRound2(btn) {
+    const notYet = lastGroups.filter(g => !(g.rounds >= 1)).map(g => `第 ${g.groupNo} 組`);
+    if (!confirm(notYet.length ? `還有 ${notYet.length} 組正在做第一次（${notYet.join('、')}），他們做完後可以直接進入第二次。
+確定要開放第二次設計嗎？` : '確定要開放第二次設計嗎？')) return;
+    btn.disabled = true;
+    try {
+      await API.call('openRound2', { pw, classCode });
+      round2 = true;
+      renderStage();
+      toast('已開放第二次設計，平板幾秒內會自動出現「改進我的菜單設計」');
+    } catch (err) {
+      handleErr(err);
+      btn.disabled = false;
+    }
   }
 
   async function startReview(btn) {
@@ -348,6 +374,7 @@
       const r = await API.call('listGroups', { pw, classCode: code });
       if (code !== classCode || !app.querySelector('#list')) return;
       if (r.stage && r.stage !== stage) { stage = r.stage; renderStage(); }
+      if (r.round2 !== undefined && !!r.round2 !== round2) { round2 = !!r.round2; renderStage(); }
       renderGroups(r.groups);
       status.className = 't-status';
       status.textContent = `每 5 秒自動更新・最後更新 ${timeOf(new Date().toISOString())}`;
@@ -366,6 +393,8 @@
 
   function renderGroups(groups) {
     lastGroups = groups;
+    const r1 = app.querySelector('#r1Count');
+    if (r1) r1.textContent = r1CountText();
     const sc = app.querySelector('#subCount');
     if (sc) sc.textContent = subCountText();
     const people = groups.reduce((n, g) => n + String(g.names).split('、').filter(s => s.trim()).length, 0);

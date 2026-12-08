@@ -446,3 +446,6 @@ h2 { font-size: 23px; }
 .restore-code b { font-size: 22px; letter-spacing: .12em; color: var(--primary-dark); }
 .restore-link { display: block; margin: 14px auto 0; font-size: 15px; }
 .restore-box { text-align: center; max-width: 420px; }
+.r2-box { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
+.r2-box p { margin: 0; }
+.round2-wait { text-align: center; }

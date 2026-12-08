@@ -778,14 +778,17 @@
     }
 
     const canPlate = S.rounds.length >= CONFIG.maxRounds;  // 一定要設計滿兩次（第一次過標準也要再改進一次）才能進入我的餐盤
-    const canImprove = S.rounds.length < CONFIG.maxRounds;
+    // 第一次做完：等老師開放第二次設計（讓各組進度平均）
+    const waitRound2 = online() && S.rounds.length === 1 && CONFIG.maxRounds >= 2 && !S.round2Open;
+    const canImprove = S.rounds.length < CONFIG.maxRounds && !waitRound2;
     app.innerHTML = `<div class="screen result">
       ${scoreBar()}
       <h2>${ROUND_NAMES[idx]}菜單結果</h2>
       ${ratingCards(res)}
       ${scenes}
+      ${waitRound2 ? `<div class="round2-wait"><p class="note">✅ 第一次菜單設計完成！<br>請和組員討論上面的結果，想想可以怎麼改進，<b>等老師開放第二次設計</b>。</p><p class="t-status" id="r2Status">等待老師開放中…</p></div>` : ''}
       <div class="row-btns">
-        ${canImprove ? `<button class="btn ${canPlate ? '' : 'primary'} big" id="improve">${S.rounds.length === 1 ? '改進我的菜單設計' : '繼續改進菜單'}</button>` : ''}
+        ${canImprove ?`<button class="btn ${canPlate ? '' : 'primary'} big" id="improve">${S.rounds.length === 1 ? '改進我的菜單設計' : '繼續改進菜單'}</button>` : ''}
         ${canPlate ? '<button class="btn primary big" id="plate">🍱 我的餐盤</button>' : ''}
       </div>
     </div>`;
@@ -794,6 +797,29 @@
     if (imp) imp.onclick = () => { S.draft = clone(r.menu); go('design'); };
     const pl = app.querySelector('#plate');
     if (pl) pl.onclick = () => go('plate');
+    if (waitRound2) {
+      // 每 8 秒問一次老師開放了沒；開放後出現「改進我的菜單設計」
+      stopWait();
+      const gen = waitGen;
+      const ask = async () => {
+        if (S.phase !== 'result' || gen !== waitGen) return;
+        try {
+          const st = await API.call('classStatus', { classCode: S.classCode });
+          if (S.phase !== 'result' || gen !== waitGen) return;
+          // 舊版後台沒有 round2 這個欄位：當作已開放，不讓學生卡住
+          if (st.round2 === undefined || st.round2) {
+            S.round2Open = true; save(); render();
+            toast('老師開放第二次設計了！');
+            return;
+          }
+          const s = document.getElementById('r2Status'); if (s) { s.className = 't-status'; s.textContent = '等待老師開放中…'; }
+        } catch (e) {
+          const s = document.getElementById('r2Status'); if (s) { s.className = 't-status err'; s.textContent = `${e.message}（會自動重試）`; }
+        }
+        waitTimer = setTimeout(ask, 8000);
+      };
+      ask();
+    }
   }
 
   /* ---------- 我的餐盤 ---------- */

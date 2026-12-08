@@ -8,7 +8,8 @@
 const TEACHER_PASSWORD = '請改成你的密碼';
 
 const CLASS_SHEET = '課堂';
-const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態', '互評名單'];
+const CLASS_HEAD = ['課堂代碼', '建立時間', '狀態', '互評名單', '第二次設計'];
+const ROUND2_COL = 5;          // 課堂表「第二次設計」欄：老師按「開放第二次設計」後填「開放」
 const GROUP_SHEET = '組別';
 const GROUP_HEAD = ['課堂代碼', '組別', '組員', '進入時間', '裝置代碼', '退回要求'];
 const RETURN_REQ_COL = 6;      // 組別表「退回要求」欄：老師最近一次按退回的內容（學生平板看到就照做）
@@ -46,7 +47,8 @@ function route_(p) {
     case 'createClass': checkPw_(p); return withLock_(createClass_);
     case 'listGroups': checkPw_(p); return listGroups_(p.classCode);
     case 'setStage': checkPw_(p); return withLock_(() => setStage_(p));
-    case 'classStatus': return { ok: true, stage: findClass_(p.classCode).stage };
+    case 'classStatus': { const c = findClass_(p.classCode); return { ok: true, stage: c.stage, round2: c.round2 }; }
+    case 'openRound2': checkPw_(p); return withLock_(() => openRound2_(p));
     case 'join': return withLock_(() => join_(p));
     case 'startReview': checkPw_(p); return withLock_(() => startReview_(p));
     case 'submitWork': return withLock_(() => submitWork_(p));
@@ -110,9 +112,18 @@ function findClass_(code) {
     const stage = Object.keys(STAGES).find(k => STAGES[k] === label) || 'intro';
     let order = [];
     try { order = JSON.parse(String(all[i][3] || '[]')).map(Number); } catch (err) { order = []; }
-    return { sh, row: i + 2, stage, order };
+    const round2 = String(all[i][ROUND2_COL - 1] || '') !== '' || stage === 'review';
+    return { sh, row: i + 2, stage, order, round2 };
   }
   throw new Error('找不到這個課堂代碼');
+}
+
+// 老師開放第二次設計：第一次做完的組別才能開始改進菜單（讓各組進度平均）
+function openRound2_(p) {
+  const c = findClass_(p.classCode);
+  if (!String(c.sh.getRange(1, ROUND2_COL).getValue())) c.sh.getRange(1, ROUND2_COL).setValue(CLASS_HEAD[ROUND2_COL - 1]);
+  c.sh.getRange(c.row, ROUND2_COL).setValue('開放');
+  return { ok: true, round2: true };
 }
 
 function setStage_(p) {
@@ -191,7 +202,7 @@ function listGroups_(code) {
       };
     })
     .sort((a, b) => a.groupNo - b.groupNo);
-  return { ok: true, stage: c.stage, groups };
+  return { ok: true, stage: c.stage, round2: c.round2, groups };
 }
 
 /* ---------- 互評 ---------- */
@@ -481,7 +492,7 @@ function myStatus_(p) {
   if (!g) throw new Error('找不到你們的組別，請重新掃描 QR code 加入');
   let ret = null;
   try { ret = g[RETURN_REQ_COL - 1] ? JSON.parse(String(g[RETURN_REQ_COL - 1])) : null; } catch (err) { ret = null; }
-  return { ok: true, stage: c.stage, work: workStatus_(code)[Number(g[1])] || '', ret };
+  return { ok: true, stage: c.stage, round2: c.round2, work: workStatus_(code)[Number(g[1])] || '', ret };
 }
 
 /* ---------- 讀單一組的資料（只讀那一列，不整張表讀，避免越來越慢） ---------- */
