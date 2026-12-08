@@ -777,7 +777,7 @@
       scenes += `<p class="msg small-msg">土地使用量已達標！再減少 <b>${fmt(gap.need + 0.005, 2)} m²</b> 就能多拿一顆星。</p>`;
     }
 
-    const canPlate = S.rounds.length >= 2 || allOk;
+    const canPlate = S.rounds.length >= CONFIG.maxRounds;  // 一定要設計滿兩次（第一次過標準也要再改進一次）才能進入我的餐盤
     const canImprove = S.rounds.length < CONFIG.maxRounds;
     app.innerHTML = `<div class="screen result">
       ${scoreBar()}
