@@ -441,3 +441,4 @@ h2 { font-size: 23px; }
 .star-num { margin-left: 10px; font-size: 18px; font-weight: 700; color: var(--primary-dark); }
 .stars-sm { color: #f2b01e; letter-spacing: 1px; white-space: nowrap; }
 .stars-sm i { color: #d9cfb4; font-style: normal; }
+.star-total { color: #e09a00; font-weight: 700; white-space: nowrap; }

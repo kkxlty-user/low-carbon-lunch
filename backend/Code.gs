@@ -185,7 +185,7 @@ function listGroups_(code) {
         inReview,
         reviewDone: done[no] || 0,
         starCount: starCnt[no] || 0,
-        starAvg: starCnt[no] ? Math.round(starSum[no] / starCnt[no] * 10) / 10 : 0,
+        starTotal: starSum[no] || 0,
         reviewTotal: inReview ? targetsOf_(c.order, no).length : 0
       };
     })

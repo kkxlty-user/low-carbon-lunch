@@ -389,10 +389,10 @@
       return g.rounds ? `✏️ 已設計 ${g.rounds} 次` : '<span class="muted">設計中</span>';
     };
     list.innerHTML = `<table class="t-table">
-      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}${stage === 'review' ? '<th>收到評星（平均）</th>' : ''}<th></th></tr></thead>
+      <thead><tr><th>組別</th><th>組員</th>${showProg ? '<th>進度</th>' : ''}${stage === 'review' ? '<th>收到星星</th>' : ''}<th></th></tr></thead>
       <tbody>${groups.map(g => {
         const isNew = !first && !seen.has(g.groupNo);
-        return `<tr class="click ${isNew ? 'new' : ''}" data-g="${esc(g.groupNo)}" title="查看第 ${esc(g.groupNo)} 組的菜單、反思與回饋"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}${stage === 'review' ? `<td class="prog">${g.inReview ? (g.starCount ? `${starsSm(g.starAvg)} ${g.starAvg}（${g.starCount} 則）` : '<span class="muted">還沒有</span>') : ''}</td>` : ''}<td class="view">查看 ›</td></tr>`;
+        return `<tr class="click ${isNew ? 'new' : ''}" data-g="${esc(g.groupNo)}" title="查看第 ${esc(g.groupNo)} 組的菜單、反思與回饋"><td class="no">第 ${esc(g.groupNo)} 組</td><td>${esc(g.names)}</td>${showProg ? `<td class="prog">${prog(g)}</td>` : ''}${stage === 'review' ? `<td class="prog">${g.inReview ? (g.starCount ? `<span class="star-total">★ ${g.starTotal || 0}</span> 顆<span class="muted small">（${g.starCount} 則）</span>` : '<span class="muted">還沒有</span>') : ''}</td>` : ''}<td class="view">查看 ›</td></tr>`;
       }).join('')}</tbody>
     </table>
     <p class="muted small">點一下組別，可以查看每一次的菜單、反思和互評回饋。</p>`;
@@ -453,9 +453,8 @@
     const k = Math.round(n);
     return `<span class="stars-sm">${'★'.repeat(k)}<i>${'★'.repeat(5 - k)}</i></span>`;
   }
-  function starAvgOf(list) {
-    const s = list.map(r => Number(r.stars) || 0).filter(n => n > 0);
-    return s.length ? Math.round(s.reduce((a, b) => a + b, 0) / s.length * 10) / 10 : 0;
+  function starTotalOf(list) {
+    return list.reduce((a, r) => a + (Number(r.stars) || 0), 0);
   }
 
   function reviewsHTML(list, who, emptyMsg, canReturn) {
@@ -466,14 +465,14 @@
   /* ---------- 匯出歷程：開新分頁，排成可以列印或存成 PDF 的樣子 ---------- */
   function groupRecordHTML(d) {
     const rounds = Array.isArray(d.rounds) ? d.rounds : [];
-    const avg = starAvgOf(d.received);
+    const total = starTotalOf(d.received);
     const last = rounds.length ? rounds[rounds.length - 1] : null;
     const res = last && last.menu && Array.isArray(last.menu.dishes) ? computeMenu(last.menu) : null;
     return `<section class="x-group">
       <h2>第 ${esc(d.groupNo)} 組　<small>${esc(d.names)}</small></h2>
       <p class="x-sum">設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '最終作品已退回修改' : '已送出最終作品') : '還沒送出最終作品'}
         ${res ? `・最後一次：${starTag(starsFor(res.land), 'land')} ${starTag(nutriStars(res), 'nutri')}` : ''}
-        ・收到回饋 ${d.received.length} 則${avg ? `（平均 ${starsSm(avg)} ${avg} 顆星）` : ''}</p>
+        ・收到回饋 ${d.received.length} 則${total ? `，共 <span class="star-total">★ ${total}</span> 顆星` : ''}</p>
       ${rounds.map((r, i) => `<div class="x-part"><h3>${ROUND_NAMES[i] || `第 ${i + 1} 次`}菜單</h3>${roundHTML(r, i)}</div>`).join('') || '<p class="muted">還沒有送出菜單。</p>'}
       ${d.work ? `<div class="x-part"><h3>🍱 最終作品</h3>${plateHTML(d.work)}</div>` : ''}
       <div class="x-part"><h3>給別組的回饋</h3>${reviewsHTML(d.given, g => `給第 ${g} 組`, '沒有評別組。')}</div>
@@ -579,7 +578,7 @@
         : null;
       box.innerHTML = `<div class="t-head"><h2>第 ${esc(d.groupNo)} 組</h2><div class="row-btns" style="margin:0">${rt ? `<button class="btn" id="ret">${esc(rt.label)}</button>` : ''}<button class="btn" id="exp1">📄 匯出這組</button><button class="btn" data-close>✕ 關閉</button></div></div>
         ${d.work && d.work.returned ? '<p class="note">↩ 最終作品已退回，等這組改好後重新按「完成任務」。</p>' : ''}
-        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${starAvgOf(d.received) ? `・收到評星平均 ${starsSm(starAvgOf(d.received))} ${starAvgOf(d.received)} 顆` : ''}</p>
+        <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="star-total">★ ${starTotalOf(d.received)}</span> 顆星（${d.received.length} 則）` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
         <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>
         <p class="muted small">退回重做：最近一次的菜單、最終作品在右上角退回；互評回饋在「給別組的回饋」分頁，每則旁邊都可以退回。</p>`;
