@@ -1187,8 +1187,9 @@
           const items = r.items || [];
           document.getElementById('recvList').innerHTML = receivedHTML(items);
           const exp = r.expected || 0;
-          again = items.length < exp;
-          setStatus('recvStatus', again ? `已收到 ${items.length}／${exp} 組的建議，別組還在評，會自動更新…` : `${exp} 組的建議都收到了！`);
+          // 後台還不給看（locked）或還不知道要收幾則：繼續等，不要顯示「都收到了」
+          again = !!r.locked || !exp || items.length < exp;
+          setStatus('recvStatus', !again ? `${exp} 組的建議都收到了！` : exp ? `已收到 ${items.length}／${exp} 組的建議，別組還在評，會自動更新…` : '會自動更新…');
         } catch (e) {
           setStatus('recvStatus', `${e.message}（會自動重試）`, true);
         }
