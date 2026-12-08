@@ -1133,6 +1133,8 @@
         try {
           const r = await API.call('received', { classCode: S.classCode, deviceId: API.deviceId() });
           if (!alive()) return;
+          // 後台說這組還沒評完（老師退回了回饋）：直接帶回互評畫面重寫
+          if (r.locked && await syncMissingReviews()) return;
           const items = r.items || [];
           document.getElementById('recvList').innerHTML = receivedHTML(items);
           const exp = r.expected || 0;
@@ -1199,6 +1201,33 @@
 
   /* 打開（或重新整理）網頁時問一次後台：老師有沒有按退回重做。
      為了不讓後台太忙，平時不一直問；老師退回後請學生重新整理網頁。 */
+  /* 以後台實際收到的回饋為準：平板以為評完了、後台卻少了幾則（例如老師連續退回好幾則），
+     就把少的那幾則放回待寫清單，回到互評畫面，原本寫的內容會放回輸入框 */
+  async function syncMissingReviews() {
+    let r;
+    try { r = await API.call('reviewTasks', { classCode: S.classCode, deviceId: API.deviceId() }); }
+    catch (e) { return false; }
+    if (S.phase !== 'done') return false;  // 已經被別的流程帶走了
+    if (!r.open || r.late) return false;
+    if (r.targets && r.targets.length) S.reviewTasks = r.targets;
+    const done = new Set((r.done || []).map(Number));
+    const missing = (S.reviewTasks || []).map(t => Number(t.groupNo)).filter(g => !done.has(g));
+    if (!missing.length) return false;
+    S.reviewDrafts = S.reviewDrafts || {};
+    missing.forEach(g => {
+      const old = S.reviews.find(x => Number(x.target) === g);
+      if (old && old.text && !S.reviewDrafts[g]) S.reviewDrafts[g] = { text: old.text, stars: old.stars || 0 };
+    });
+    S.reviews = S.reviews.filter(x => !missing.includes(Number(x.target)));
+    go('review');
+    modal(`<div class="story-done">
+        <h2>↩ 老師讓你們重寫回饋</h2>
+        <p>請重新寫給<b>${missing.map(g => `第 ${esc(g)} 組`).join('、')}</b>的建議，寫好再按「送出評價」。</p>
+        <div class="row-btns"><button class="btn primary big" data-close>好的</button></div>
+      </div>`);
+    return true;
+  }
+
   async function checkReturnOnce() {
     if (!online() || ['login', 'wait', 'done'].includes(S.phase)) return;
     try { handleStatus(await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() })); }
