@@ -891,7 +891,7 @@
       if (!online()) return go('done');
       // 連線上課：把作品送到後台，互評時別組才看得到
       const btn = e.currentTarget;
-      btn.disabled = true; btn.textContent = '送出作品中…';
+      btn.disabled = true; btn.textContent = '送出作品中…（人多時要等一下，請不要關掉）';
       try {
         const images = await Promise.all(S.plate.map(shrinkForUpload));
         await API.call('submitWork', { classCode: S.classCode, deviceId: API.deviceId(), menu: r.menu, images });

@@ -4,7 +4,7 @@ const API = {
 
   async call(action, data = {}) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000); // 後台排隊最多 30 秒，多留一點時間
+    const timer = setTimeout(() => ctrl.abort(), 90000); // 很多組同時送出時要排隊；多等一點，避免後台其實存好了卻顯示失敗
     let res;
     try {
       // 不設定 Content-Type，瀏覽器會用 text/plain 送出，Google Apps Script 才收得到

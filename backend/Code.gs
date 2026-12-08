@@ -51,11 +51,11 @@ function route_(p) {
     case 'openRound2': checkPw_(p); return withLock_(() => openRound2_(p));
     case 'join': return withLock_(() => join_(p));
     case 'startReview': checkPw_(p); return withLock_(() => startReview_(p));
-    case 'submitWork': return withLock_(() => submitWork_(p));
+    case 'submitWork': return submitWork_(p);  // 只有找列號時排隊，照片在排隊外寫入
     case 'reviewTasks': return reviewTasks_(p);
     case 'submitReview': return withLock_(() => submitReview_(p));
     case 'received': return received_(p);
-    case 'saveRounds': return withLock_(() => saveRounds_(p));
+    case 'saveRounds': return saveRounds_(p);  // 只有找列號時排隊
     case 'groupDetail': checkPw_(p); return groupDetail_(p);
     case 'returnWork': checkPw_(p); return withLock_(() => returnGroup_(Object.assign({}, p, { kind: 'work' })));
     case 'returnGroup': checkPw_(p); return withLock_(() => returnGroup_(p));
@@ -79,12 +79,29 @@ function withLock_(fn) {
 function sheet_(name, head) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
-  if (!sh) {
+  if (sh) return sh;
+  try {
     sh = ss.insertSheet(name);
     sh.appendRow(head);
     sh.setFrozenRows(1);
+  } catch (err) {
+    // 很多組同時第一次用到這張表：別人剛建好，等它寫好標題列再用
+    for (let k = 0; k < 10; k++) {
+      sh = ss.getSheetByName(name);
+      if (sh && sh.getLastRow() >= 1) return sh;
+      if (typeof Utilities !== 'undefined') Utilities.sleep(300);
+    }
+    if (!sh) throw err;
   }
   return sh;
+}
+
+// 開課時先把所有分頁建好（老師開課時學生還沒進來，不會搶著建立）
+function ensureSheets_() {
+  sheet_(GROUP_SHEET, GROUP_HEAD);
+  sheet_(LOG_SHEET, LOG_HEAD);
+  sheet_(WORK_SHEET, WORK_HEAD);
+  sheet_(REVIEW_SHEET, REVIEW_HEAD);
 }
 
 function rows_(sh) {
@@ -136,6 +153,7 @@ function setStage_(p) {
 
 function createClass_() {
   const sh = sheet_(CLASS_SHEET, CLASS_HEAD);
+  ensureSheets_();
   const used = new Set(rows_(sh).map(r => String(r[0])));
   let code;
   do { code = String(Math.floor(1000 + Math.random() * 9000)); } while (used.has(code));
@@ -244,14 +262,14 @@ function submitWork_(p) {
   });
   const row = [code, no, new Date(), menu].concat(imgs, ['']);  // 重新送出：清掉「退回」
   const sh = sheet_(WORK_SHEET, WORK_HEAD);
-  const keys = cols_(sh, 2);
-  for (let i = 0; i < keys.length; i++) {
-    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
-      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-      return { ok: true, groupNo: no };
-    }
-  }
-  sh.appendRow(row);
+  // 排隊只為了找到（或新增）這一組的那一列，避免兩次送出變成兩列；照片很大，在排隊外寫入，別組不用等
+  const at = withLock_(() => {
+    const found = rowOf_(sh, code, no);
+    if (found) return found;
+    sh.appendRow([code, no, new Date()]);
+    return sh.getLastRow();
+  });
+  sh.getRange(at, 1, 1, row.length).setValues([row]);
   return { ok: true, groupNo: no };
 }
 
@@ -367,14 +385,13 @@ function saveRounds_(p) {
   if (text.length > MAX_CELL) throw new Error('菜單紀錄太大');
   const row = [code, no, new Date(), rounds.length, text];
   const sh = sheet_(LOG_SHEET, LOG_HEAD);
-  const keys = cols_(sh, 2);
-  for (let i = 0; i < keys.length; i++) {
-    if (String(keys[i][0]) === code && Number(keys[i][1]) === no) {
-      sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-      return { ok: true, count: rounds.length };
-    }
-  }
-  sh.appendRow(row);
+  const at = withLock_(() => {
+    const found = rowOf_(sh, code, no);
+    if (found) return found;
+    sh.appendRow([code, no, new Date(), 0, '[]']);
+    return sh.getLastRow();
+  });
+  sh.getRange(at, 1, 1, row.length).setValues([row]);
   return { ok: true, count: rounds.length };
 }
 
