@@ -1133,24 +1133,6 @@
         try {
           const r = await API.call('received', { classCode: S.classCode, deviceId: API.deviceId() });
           if (!alive()) return;
-          // 後台認為這組還沒評完（例如老師退回了某則回饋）：請學生回去補完，才看得到別組的建議
-          if (r.locked) {
-            const pending = (r.pending || []).map(Number);
-            document.getElementById('recvList').innerHTML = `<p class="note">後台顯示你們還有回饋沒完成${pending.length ? `（給${pending.map(g => `第 ${g} 組`).join('、')}）` : ''}，可能是老師請你們重寫。<br>完成後就看得到別組給你們的建議。</p>
-              <div class="row-btns"><button class="btn primary big" id="fixRv">✏️ 繼續完成互評</button></div>`;
-            setStatus('recvStatus', '');
-            document.getElementById('fixRv').onclick = async e => {
-              const btn = e.currentTarget;
-              btn.disabled = true;
-              // 先看是不是老師退回（會把原本寫的內容放回去）
-              try { if (handleStatus(await API.call('myStatus', { classCode: S.classCode, deviceId: API.deviceId() }))) return; } catch (err) { /* 繼續下面 */ }
-              S.reviews = S.reviews.filter(x => !pending.includes(Number(x.target)));
-              save();
-              loadReviewTasks(btn);
-            };
-            return;
-          }
-          if (r.open === false) { setStatus('recvStatus', '老師還沒開放互評。'); return; }
           const items = r.items || [];
           document.getElementById('recvList').innerHTML = receivedHTML(items);
           const exp = r.expected || 0;
