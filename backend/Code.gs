@@ -440,7 +440,7 @@ function returnGroup_(p) {
     let rounds = [];
     if (li >= 0) { try { rounds = JSON.parse(String(lsh.getRange(li + 2, 5).getValue())); } catch (err) { rounds = []; } }
     round = Number(p.round);
-    if (!rounds.length || round !== rounds.length) throw new Error('只能退回最近一次的菜單');
+    if (!(round >= 1 && round <= rounds.length)) throw new Error('沒有這一次的菜單');  // 退回較早的一次，之後的也一起刪掉
     rounds = rounds.slice(0, round - 1);
     lsh.getRange(li + 2, 3, 1, 3).setValues([[new Date(), rounds.length, JSON.stringify(rounds)]]);
   }

@@ -584,8 +584,9 @@
     if (cur === null || cur >= tabs.length) cur = rounds.length ? rounds.length - 1 : NR;
     const draw = () => {
       // 退回按鈕跟著分頁變：最近一次菜單 → 退回這次菜單；最終作品 → 退回作品
-      const rt = cur < NR && cur === rounds.length - 1 ? { kind: 'round', round: cur + 1, label: `↩ 退回${ROUND_NAMES[cur]}菜單`,
-            msg: `確定要退回第 ${d.groupNo} 組的${ROUND_NAMES[cur]}菜單嗎？\n這次的菜單會刪掉，平板會回到設計畫面，可以修改後重新送出。${d.work ? '\n已送出的最終作品也會一起退回。' : ''}` }
+      const later = rounds.slice(cur + 1).map((_, k) => ROUND_NAMES[cur + 1 + k]).join("、");  // 退回較早的一次，之後的也會刪掉
+      const rt = cur < NR && cur < rounds.length ? { kind: 'round', round: cur + 1, label: `↩ 退回${ROUND_NAMES[cur]}菜單`,
+            msg: `確定要退回第 ${d.groupNo} 組的${ROUND_NAMES[cur]}菜單嗎？\n這次的菜單會刪掉${later ? `，之後的${later}菜單也會一起刪掉` : ""}，平板會回到設計畫面，可以修改後重新送出。${d.work ? '\n已送出的最終作品也會一起退回。' : ''}` }
         : cur === NR && d.work && !d.work.returned ? { kind: 'work', round: 0, label: '↩ 退回最終作品',
             msg: `確定要退回第 ${d.groupNo} 組的最終作品嗎？\n平板會回到結果頁，可以繼續修改，改好後再按一次「完成任務」。` }
         : null;
@@ -596,7 +597,7 @@
         <p class="muted">組員：${esc(d.names)}・已設計 ${rounds.length} 次・${d.work ? (d.work.returned ? '已退回修改' : '已送出作品') : '還沒送出作品'}${d.received.length ? `・收到 <span class="star-total">★ ${starTotalOf(d.received)}</span> 顆星（${d.received.length} 則）` : ''}</p>
         <div class="tabs">${tabs.map((t, i) => `<button class="tab ${i === cur ? 'on' : ''}" data-t="${i}" ${t.off ? 'disabled' : ''}>${esc(t.label)}</button>`).join('')}</div>
         <div class="d-body">${tabs[cur].off ? '<p class="muted">還沒有這一次的資料。</p>' : tabs[cur].html()}</div>
-        <p class="muted small">退回重做：最近一次的菜單、最終作品在右上角退回；互評回饋在「給別組的回饋」分頁，每則旁邊都可以退回。</p>`;
+        <p class="muted small">退回重做：切到要退回的菜單或最終作品分頁，按右上角退回（退回第一次菜單時，第二次也會一起刪掉）；互評回饋在「給別組的回饋」分頁，每則旁邊都可以退回。</p>`;
       box.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { cur = +b.dataset.t; draw(); }; });
       box.querySelectorAll('[data-rr]').forEach(b => {
         b.onclick = async () => {
